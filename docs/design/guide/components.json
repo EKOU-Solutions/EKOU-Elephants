@@ -1,5 +1,5 @@
 {
-  "version": "1.10.0",
+  "version": "1.11.0",
   "about": "Catálogo legible por máquina de los componentes de Elephants. 'core' = revisado y aceptado (Ronda 05); 'candidate' = se puede usar, pero lo debe confirmar la primera página que lo necesite (ver .claude/skills/elephant-designer/references/build-page.md). Los componentes con 'component' ya son React en src/components/ui/ y traen sus propios estilos ('styles', CSS Modules); los demás son especificación con clases de components.css. build.py comprueba que los archivos, las clases y los tokens existan.",
   "components": [
     {
@@ -317,6 +317,7 @@
         "con comparación",
         "con fuente",
         "cantidad (value, v1.3.0)",
+        "cantidad con unidad (unit: «822 contratos», v1.11.0)",
         "cantidad sin datos (value=null: trama + «Sin datos», nunca 0)"
       ],
       "tokens": [
@@ -324,7 +325,9 @@
         "--el-color-line-strong",
         "--el-color-text-muted",
         "--el-color-unknown",
-        "--el-color-unknown-surface"
+        "--el-color-unknown-surface",
+        "--el-size-section",
+        "--el-weight-heading"
       ],
       "a11y": [
         "Unidad y denominador en texto, no solo visuales",

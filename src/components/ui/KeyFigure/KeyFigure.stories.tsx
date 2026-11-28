@@ -57,6 +57,27 @@ export const Count: Story = {
     },
   },
 };
+export const CountWithUnit: Story = {
+  name: 'Cantidad con unidad',
+  args: {
+    label: undefined,
+    part: undefined,
+    total: undefined,
+    value: 822,
+    unit: 'contratos',
+    context: 'firmados en 2026 y ubicados en San Martín',
+    source:
+      'Fuentes: SECOP II y SECOP I, DANE. Datos al 7 nov 2026. Este mapa todavía no mide riesgo.',
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'v1.11.0: lo que se cuenta va pegado a la cifra («822 contratos») y la frase sigue debajo. Es la cifra clave de la ficha de un municipio o de un departamento en el mapa. Corte 2026-11, datos reales.',
+      },
+    },
+  },
+};
 export const CountNoData: Story = {
   name: 'Cantidad sin datos',
   args: {

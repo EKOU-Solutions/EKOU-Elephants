@@ -102,6 +102,11 @@
   color: var(--el-color-text-muted);
 }
 
+/* The next step, apart from the key figure's source. */
+.hint {
+  margin-top: var(--el-space-12);
+}
+
 .lead strong {
   color: var(--el-color-text);
 }
@@ -256,9 +261,21 @@
   margin-top: var(--el-space-16);
 }
 
-/* The year selector breathes: room under the title and before the figure. */
-.selectorAnio {
-  margin-block: var(--el-space-16);
+/* Search and year share one row (the year filters the whole sheet): the field takes the rest. */
+.searchRow {
+  display: flex;
+  gap: var(--el-space-8);
+}
+
+.searchField {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Wide enough for «2026» and the arrow; the longer option names show only in the open list. */
+.searchYear {
+  flex: none;
+  width: calc(var(--el-control-height) * 2.5);
 }
 
 /* Year selector, then its figure: a strong rule keeps the figure from mixing with the filter. */

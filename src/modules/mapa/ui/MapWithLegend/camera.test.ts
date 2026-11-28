@@ -48,12 +48,20 @@ describe('zona libre del mapa', () => {
 
   it('en escritorio queda a la izquierda del panel de 440 px', () => {
     const r = freeRect({ ...phone, width: 1280, isPanel: true, sheetHeight: 999 });
-    expect(r).toEqual({ x: 16, y: 72, w: 756, h: 672 });
+    expect(r).toEqual({ x: 68, y: 72, w: 704, h: 672 });
   });
 
   it('en escritorio sigue el ancho que la persona le da al panel', () => {
     const r = freeRect({ ...phone, width: 1280, isPanel: true, sheetHeight: 999, panelWidth: 600 });
-    expect(r).toEqual({ x: 16, y: 72, w: 596, h: 672 });
+    expect(r).toEqual({ x: 68, y: 72, w: 544, h: 672 });
+  });
+
+  it('en escritorio el mapa queda centrado en lo visible: mismo aire a los dos lados', () => {
+    const r = freeRect({ ...phone, width: 1280, isPanel: true, sheetHeight: 999, crumbs: false });
+    expect(r).toEqual({ x: 68, y: 16, w: 704, h: 728 });
+    // Visible map: 0 … 1280 − 440. The free area's centre is that centre, on both axes.
+    expect(r.x + r.w / 2).toBe((1280 - 440) / 2);
+    expect(r.y + r.h / 2).toBe(760 / 2);
   });
 });
 

@@ -56,15 +56,19 @@ export function SelectorAnio({
   anio,
   anios,
   onAnioChange,
+  fullWidth,
 }: {
   anio: number;
   anios: number[];
   onAnioChange: (anio: number) => void;
+  /** Fills its box (the year next to the map's search). */
+  fullWidth?: boolean;
 }) {
   return (
     <Select
       label="Año"
       hideLabel
+      fullWidth={fullWidth}
       value={String(anio)}
       onChange={(e) => onAnioChange(Number(e.target.value))}
       options={anios.map((a) => ({

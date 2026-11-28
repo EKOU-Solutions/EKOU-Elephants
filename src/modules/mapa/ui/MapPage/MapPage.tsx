@@ -366,6 +366,16 @@ export function MapPage({
   const sheetFull = sheet?.shown === 'full' && !sheet.isPanel;
   // The results (or the 2-letter hint) cover the zoom: it hides while they are open (validation, item 10).
   const searchOpen = query.trim().length > 0;
+  // The year selector: only where a place has a spending summary by year (not the country view).
+  const askedYear = Number(anio);
+  const yearShown =
+    known && resumen && knownYears.length > 0
+      ? resumen.status === 'ready'
+        ? resumen.datos.anio
+        : Number.isInteger(askedYear) && askedYear > 0
+          ? askedYear
+          : undefined
+      : undefined;
 
   const handleSelect = (code: string) => {
     const tap = mapTap(code, sheet, detent);
@@ -383,18 +393,33 @@ export function MapPage({
         {announcement}
       </p>
       <search className={styles.search} hidden={sheetFull}>
-        <Input
-          label={SEARCH_LABEL}
-          hideLabel
-          icon={<Icon name="search" />}
-          fullWidth
-          type="search"
-          autoComplete="off"
-          placeholder={SEARCH_PLACEHOLDER}
-          aria-controls={RESULTS_ID}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <div className={styles.searchRow}>
+          <div className={styles.searchField}>
+            <Input
+              label={SEARCH_LABEL}
+              hideLabel
+              icon={<Icon name="search" />}
+              fullWidth
+              type="search"
+              autoComplete="off"
+              placeholder={SEARCH_PLACEHOLDER}
+              aria-controls={RESULTS_ID}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          {/* The year filters the whole sheet, so it sits with the search, not inside the sheet. */}
+          {yearShown !== undefined ? (
+            <div className={styles.searchYear}>
+              <SelectorAnio
+                anio={yearShown}
+                anios={knownYears}
+                fullWidth
+                onAnioChange={onAnioChange ?? (() => {})}
+              />
+            </div>
+          ) : null}
+        </div>
         <SearchResults
           id={RESULTS_ID}
           variant="floating"
@@ -442,7 +467,8 @@ export function MapPage({
           onLayoutChange={setSheet}
           title={titleBlock(text.kicker, text.title)}
           header={({ shown, isPanel }) => (
-            <Mostrando.Provider value={shown}>
+            // The desktop panel is never a «full sheet» here: its body leaves the figure to this header.
+            <Mostrando.Provider value={isPanel ? 'half' : shown}>
               {text.summary}
               {text.copy || (text.more && !isPanel) ? (
                 <div className={styles.actions}>
@@ -536,8 +562,6 @@ function resumenSheet(
   lugar: string,
   r: ResumenProps,
 ): {
-  /** The year selector: first thing under the place's title. */
-  selector: ReactNode;
   /** Contracts signed in the chosen year; `null` when the year has none located, `undefined` while unknown. */
   contratos: number | null | undefined;
   anio: number | undefined;
@@ -560,14 +584,6 @@ function resumenSheet(
   return {
     anio,
     contratos,
-    selector:
-      anio !== undefined && r.anios.length > 0 ? (
-        <EnFichaMedia>
-          <div className={styles.selectorAnio}>
-            <SelectorAnio anio={anio} anios={r.anios} onAnioChange={r.onAnioChange} />
-          </div>
-        </EnFichaMedia>
-      ) : null,
     summary: (
       <>
         {state.status === 'ready' && state.anioInvalido ? (
@@ -579,9 +595,10 @@ function resumenSheet(
             />
           </div>
         ) : null}
-        <div className={styles.resumen}>
-          <EnFichaMedia>{figure}</EnFichaMedia>
-        </div>
+        {/* In the full sheet the figure is the body's: no empty box drawing a second rule. */}
+        <EnFichaMedia>
+          <div className={styles.resumen}>{figure}</div>
+        </EnFichaMedia>
       </>
     ),
     body: (
@@ -684,7 +701,6 @@ function sheetText(
             ]}
             rows={rows}
             stickyHeader
-            collapsedLabel="Ver la tabla de departamentos"
           />
           {sources}
         </>
@@ -780,13 +796,13 @@ function sheetText(
       title: municipality.nombre,
       summary: (
         <>
-          {gasto?.selector}
           <KeyFigure
             value={value}
+            unit="contratos"
             context={
               value === null
                 ? `No encontramos contratos ubicados con certeza en este lugar ${periodo}.`
-                : `contratos firmados ${periodo} y ubicados en ${municipality.nombre}`
+                : `firmados ${periodo} y ubicados en ${municipality.nombre}`
             }
             source={placeSource}
           />
@@ -810,20 +826,33 @@ function sheetText(
   }
 
   const withUnknown = list.some((m) => m.contratosUbicados === null);
+  // Same key figure as a municipality's: the chosen year's once the summary loads, else the period's.
+  const delAnio = gasto?.contratos !== undefined;
+  const depValue = delAnio
+    ? (gasto?.contratos ?? null)
+    : dep
+      ? dep.contratosEnMunicipios + dep.contratosSoloDepartamento
+      : null;
+  const depPeriodo = delAnio ? `en ${gasto?.anio}` : sentence;
   return {
     kicker: `DANE ${code}`,
     title: name,
     summary: (
       <>
-        {gasto?.selector}
         {dep ? (
-          <p className={styles.lead}>
-            Contratos firmados{' '}
-            {gasto?.anio !== undefined && gasto.contratos !== undefined
-              ? `en ${gasto.anio}`
-              : sentence}
-            . Elige un municipio.
-          </p>
+          <>
+            <KeyFigure
+              value={depValue}
+              unit="contratos"
+              context={
+                depValue === null
+                  ? `No encontramos contratos ubicados con certeza en este lugar ${depPeriodo}.`
+                  : `firmados ${depPeriodo} y ubicados en ${name}`
+              }
+              source={placeSource}
+            />
+            <p className={`${styles.lead} ${styles.hint}`}>Elige un municipio.</p>
+          </>
         ) : (
           <p className={styles.legend}>
             <LegendKey kind="unknown" />
@@ -838,7 +867,7 @@ function sheetText(
           </p>
         ) : null}
         {gasto?.summary}
-        <p className={styles.note}>{placeSource}</p>
+        {dep ? null : <p className={styles.note}>{placeSource}</p>}
       </>
     ),
     more: 'Ver tabla y fuentes',

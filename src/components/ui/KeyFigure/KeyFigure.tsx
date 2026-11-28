@@ -19,6 +19,7 @@ type Share = Common & {
   /** Denominador. Si es 0, la cifra es «Sin datos», nunca 0%. */
   total: number;
   value?: never;
+  unit?: never;
 };
 
 /** Cantidad: un conteo con su frase debajo (v1.3.0, página del Mapa). */
@@ -27,6 +28,11 @@ type Count = Common & {
   label?: string;
   /** Conteo. `null` es «Sin datos» con la trama gris, nunca 0. */
   value: number | null;
+  /**
+   * Opcional (v1.11.0): lo que se cuenta, pegado a la cifra («822 contratos»), para que se lea de un
+   * vistazo; la frase de contexto sigue después. Sin datos no se muestra.
+   */
+  unit?: string;
   part?: never;
   total?: never;
 };
@@ -49,7 +55,12 @@ export function KeyFigure(props: Props) {
       'Sin datos'
     );
   } else if (count) {
-    figure = formatNumber(props.value ?? 0, 0);
+    figure = (
+      <>
+        {formatNumber(props.value ?? 0, 0)}
+        {props.unit ? <span className={styles.countUnit}> {props.unit}</span> : null}
+      </>
+    );
   } else {
     figure = (
       <>
