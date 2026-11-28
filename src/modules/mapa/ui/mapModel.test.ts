@@ -6,16 +6,21 @@ import {
   departmentRoute,
   fullscreenView,
   isKnownRoute,
+  lastCompleteYear,
   type MapData,
   mapView,
   parseRoute,
+  partialYear,
   period,
   prepareMap,
   routePath,
   searchPlaces,
   shortDate,
   sourceParts,
+  yearPeriod,
 } from './mapModel';
+import { sampleMapOf } from './sample';
+import type { CorteVigente } from '../domain/mapa';
 
 // Muestra real del contrato (corte 2026-11), versionada con el diseño del mapa.
 const sample = (file: string) =>
@@ -201,5 +206,46 @@ describe('fullscreenView: un solo mapa con tres niveles', () => {
     expect(view.labels).toEqual([
       expect.objectContaining({ text: 'Bogotá, D.C.', anchor: 'centre' }),
     ]);
+  });
+});
+
+describe('Colombia por año (spec §10)', () => {
+  const cut = { corte: '2026-11', fechaCorte: '2026-11-07' } as CorteVigente;
+  const years = [2021, 2022, 2023, 2024, 2025, 2026];
+
+  it('opens on the last complete year: the cut year only with its December cut', () => {
+    expect(lastCompleteYear('2026-11', years)).toBe(2025);
+    expect(lastCompleteYear('2026-12', years)).toBe(2026);
+    expect(lastCompleteYear('2026-01', [2026])).toBe(2026);
+  });
+
+  it('the cut year is partial until December, with the date of the data', () => {
+    expect(partialYear(cut)).toEqual({ anio: 2026, hasta: '7 nov' });
+    expect(partialYear({ ...cut, corte: '2026-12' })).toBeUndefined();
+  });
+
+  it('the dates of a partial year go in the figure and the caption', () => {
+    expect(yearPeriod(cut, 2025)).toEqual({ sentence: 'en 2025', caption: '2025' });
+    expect(yearPeriod(cut, 2026)).toEqual({
+      sentence: 'entre el 1 ene y el 7 nov 2026',
+      caption: '2026 (hasta el 7 nov)',
+    });
+  });
+
+  it('the counts of a year add up, and a municipality without contracts that year is «Sin datos»', () => {
+    const map = sampleMapOf(2025);
+    const n = map.data.departments.nacional;
+    expect(n).toEqual({
+      contratos: 1268376,
+      contratosEnMunicipios: 1155999,
+      contratosSoloDepartamento: 105933,
+      contratosSinLugar: 6444,
+    });
+    const inMunicipalities = [...map.municipalities.values()].reduce(
+      (s, m) => s + (m.contratosUbicados ?? 0),
+      0,
+    );
+    expect(inMunicipalities).toBe(n.contratosEnMunicipios);
+    expect([...map.municipalities.values()].some((m) => m.contratosUbicados === 0)).toBe(false);
   });
 });

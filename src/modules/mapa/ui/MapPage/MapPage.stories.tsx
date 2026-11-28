@@ -10,9 +10,10 @@ import {
   sinNingunDato,
 } from '../ResumenMunicipal/muestra';
 import type { ResumenMunicipalDatos } from '../ResumenMunicipal/resumenModel';
-import { sampleMap } from '../sample';
+import { partialYear } from '../mapModel';
+import { sampleMap, sampleMapOf } from '../sample';
 import type { ResumenState } from '../useResumen';
-import { MapPage, type MapPageProps } from './MapPage';
+import { MapPage, type MapPageProps, type MapYear } from './MapPage';
 
 /** The page with the real sample; choosing a place changes it in place, as in the app. */
 function Page({
@@ -85,6 +86,56 @@ function ConResumen({
       resumen={resumen}
       anio={anio}
       onAnioChange={(n) => setAnio(String(n))}
+      onRetryResumen={() => {}}
+      {...props}
+    />
+  );
+}
+
+/**
+ * Colombia por año (spec §10): the whole map with the counts of one year, as the app shows it. The
+ * selector changes the year in place; `status` other than `ready` keeps the map of `shownYear`.
+ */
+function PorAnio({
+  initial = { view: 'country' },
+  inicial: first = 2025,
+  status = 'ready',
+  shownYear,
+  invalid,
+  conResumen = false,
+  ...props
+}: {
+  initial?: MapRoute;
+  /** The year on screen when the story opens. */
+  inicial?: number;
+  status?: MapYear['status'];
+  /** While the year loads or after it failed: the year whose hatch the map keeps. */
+  shownYear?: number;
+  invalid?: string;
+  /** Departments and municipalities with the summary of sample figures. */
+  conResumen?: boolean;
+} & Partial<MapPageProps>) {
+  const [anio, setAnio] = useState(first);
+  const map = sampleMapOf(status === 'ready' ? anio : (shownYear ?? 2025));
+  const year: MapYear = {
+    anio,
+    anios: map.data.departments.anios ?? [],
+    status,
+    parcial: partialYear(map.data.cut),
+    invalid,
+  };
+  const resumen: ResumenState | undefined = conResumen
+    ? { status: 'ready', datos: muestraDe(anio, initial) }
+    : undefined;
+  return (
+    <Page
+      initial={initial}
+      state={{ status: 'ready', map }}
+      year={year}
+      onRetryYear={() => {}}
+      resumen={resumen}
+      anio={String(anio)}
+      onAnioChange={setAnio}
       onRetryResumen={() => {}}
       {...props}
     />
@@ -297,6 +348,80 @@ export const FocusAfterYear: Story = {
     await waitFor(() => expect(select).toHaveFocus());
     await waitFor(() =>
       expect(canvasElement.querySelector('[aria-live="polite"]')?.textContent).toBe(
+        'Mostrando 2024',
+      ),
+    );
+  },
+};
+
+export const ColombiaAnio: Story = {
+  name: 'Colombia por año: 2025, el último año completo',
+  render: () => <PorAnio />,
+};
+export const ColombiaAnioCompleta: Story = {
+  name: 'Colombia por año: ficha completa con el desglose y la tabla (2025)',
+  render: () => <PorAnio defaultDetent="full" />,
+};
+export const ColombiaAnioParcial: Story = {
+  name: 'Colombia por año: 2026, hasta el 7 nov',
+  render: () => <PorAnio inicial={2026} defaultDetent="full" />,
+};
+export const ColombiaAnioCargando: Story = {
+  name: 'Colombia por año: cargando 2024 (el mapa conserva la trama de 2025)',
+  render: () => <PorAnio inicial={2024} status="loading" shownYear={2025} />,
+};
+export const ColombiaAnioError: Story = {
+  name: 'Colombia por año: error al pedir 2024, con «Reintentar»',
+  render: () => <PorAnio inicial={2024} status="error" shownYear={2025} />,
+};
+export const ColombiaAnioInvalido: Story = {
+  name: 'Colombia por año: el enlace pedía un año que no existe',
+  render: () => <PorAnio invalid="2019" />,
+};
+export const DepartamentoAnio: Story = {
+  name: 'Colombia por año: Antioquia en 2025, con el mismo selector',
+  render: () => <PorAnio initial={ANTIOQUIA} conResumen defaultDetent="full" />,
+};
+export const DepartamentoAnioCargando: Story = {
+  name: 'Colombia por año: Antioquia mientras carga 2024 (el resumen ya está, la cifra espera)',
+  render: () => (
+    <PorAnio initial={ANTIOQUIA} inicial={2024} status="loading" shownYear={2025} conResumen />
+  ),
+};
+export const DepartamentoAnioError: Story = {
+  name: 'Colombia por año: Antioquia, error al pedir 2024, con «Reintentar»',
+  render: () => (
+    <PorAnio
+      initial={ANTIOQUIA}
+      inicial={2024}
+      status="error"
+      shownYear={2025}
+      conResumen
+      defaultDetent="full"
+    />
+  ),
+};
+export const MunicipioAnioInvalido: Story = {
+  name: 'Colombia por año: Medellín, el enlace pedía un año que no existe',
+  render: () => <PorAnio initial={MEDELLIN} invalid="2019" conResumen defaultDetent="full" />,
+};
+export const MunicipioAnioParcial: Story = {
+  name: 'Colombia por año: Medellín en 2026, hasta el 7 nov',
+  render: () => <PorAnio initial={MEDELLIN} inicial={2026} conResumen />,
+};
+
+export const FocusAfterYearCountry: Story = {
+  name: 'Foco: cambiar de año en Colombia deja el foco en el selector y cambia la cifra',
+  render: () => <PorAnio />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByRole('combobox', { name: 'Año' });
+    expect(canvas.getByRole('option', { name: '2026 (hasta el 7 nov)' })).toBeInTheDocument();
+    await userEvent.selectOptions(select, '2024');
+    await waitFor(() => expect(select).toHaveFocus());
+    await waitFor(() => expect(canvas.getByText('firmados en 2024 en Colombia')).toBeVisible());
+    await waitFor(() =>
+      expect(canvasElement.querySelector('main > [role="status"]')?.textContent).toBe(
         'Mostrando 2024',
       ),
     );

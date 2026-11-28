@@ -21,8 +21,8 @@ const CACHE_CORTE = 'public, max-age=300, stale-while-revalidate=86400';
 export interface MapaCasosDeUso {
   obtenerResumenTerritorial: (codigo: string) => Promise<ResumenTerritorial>;
   obtenerCorte: () => Promise<CorteVigente>;
-  listarMunicipios: () => Promise<MunicipiosDelCorte>;
-  listarDepartamentos: () => Promise<DepartamentosDelCorte>;
+  listarMunicipios: (anio?: string) => Promise<MunicipiosDelCorte>;
+  listarDepartamentos: (anio?: string) => Promise<DepartamentosDelCorte>;
   obtenerMunicipio: (codigo: string) => Promise<MunicipioSeleccionado>;
   obtenerResumenMunicipal: (codigo: string, anio?: string) => Promise<ResumenMunicipalDatos>;
   obtenerResumenDepartamental: (codigo: string, anio?: string) => Promise<ResumenMunicipalDatos>;
@@ -43,13 +43,14 @@ export function mapaRoutes(casos: MapaCasosDeUso) {
         c.header('Cache-Control', CACHE_CORTE);
         return c.json(corte);
       })
+      // `?anio=` (optional): the counts of one signing year; outside `anios` it is a 400.
       .get('/municipios', async (c) => {
-        const municipios = await casos.listarMunicipios();
+        const municipios = await casos.listarMunicipios(c.req.query('anio'));
         c.header('Cache-Control', CACHE_CORTE);
         return c.json(municipios);
       })
       .get('/departamentos', async (c) => {
-        const departamentos = await casos.listarDepartamentos();
+        const departamentos = await casos.listarDepartamentos(c.req.query('anio'));
         c.header('Cache-Control', CACHE_CORTE);
         return c.json(departamentos);
       })

@@ -148,16 +148,25 @@ export interface PreparedMap {
   search: SearchEntry[];
 }
 
-/** Projects the geometry once and indexes the data. */
-export function prepareMap(data: MapData): PreparedMap {
-  const departments = new Map(data.departments.departamentos.map((d) => [d.codigo, d]));
-  const municipalities = new Map(data.municipalities.municipios.map((m) => [m.codigo, m]));
+/** The counts, indexed by code: they change with the year, the shapes do not. */
+function indexCounts(departamentos: DepartamentosDelCorte, municipios: MunicipiosDelCorte) {
+  const departments = new Map(departamentos.departamentos.map((d) => [d.codigo, d]));
+  const municipalities = new Map(municipios.municipios.map((m) => [m.codigo, m]));
   const byDepartment = new Map<string, MunicipioDelMapa[]>();
-  for (const m of data.municipalities.municipios) {
+  for (const m of municipios.municipios) {
     const list = byDepartment.get(m.departamento.codigo) ?? [];
     list.push(m);
     byDepartment.set(m.departamento.codigo, list);
   }
+  return { departments, municipalities, byDepartment };
+}
+
+/** Projects the geometry once and indexes the data. */
+export function prepareMap(data: MapData): PreparedMap {
+  const { departments, municipalities, byDepartment } = indexCounts(
+    data.departments,
+    data.municipalities,
+  );
   const departmentShapes = shapesOf(data.topology, 'departamentos');
   const municipalityShapes = shapesOf(data.topology, 'municipios');
   const mainland = unionBox(
@@ -193,6 +202,53 @@ export function prepareMap(data: MapData): PreparedMap {
     mainland,
     home: unionBox([mainland, inset.box]),
     search,
+  };
+}
+
+/**
+ * The same map with the counts of one signing year (`?anio=`, spec §10): the shapes and the search
+ * are reused, so changing the year never projects the geometry again.
+ */
+export function withYearCounts(
+  map: PreparedMap,
+  departamentos: DepartamentosDelCorte,
+  municipios: MunicipiosDelCorte,
+): PreparedMap {
+  return {
+    ...map,
+    data: { ...map.data, departments: departamentos, municipalities: municipios },
+    ...indexCounts(departamentos, municipios),
+  };
+}
+
+/**
+ * The year the map opens on without `?anio=` (spec §10): the last complete year. The cut's own year
+ * is partial until its December cut, so it is the default only then.
+ */
+export function lastCompleteYear(corte: string, anios: number[]): number | undefined {
+  const [year, month] = corte.split('-').map(Number);
+  const complete = anios.filter((a) => a < (year ?? 0) || (a === year && month === 12));
+  return complete.at(-1) ?? anios.at(-1);
+}
+
+/** «2026 (hasta el 7 nov)»: the cut's own year, before its December cut, is partial. */
+export function partialYear(cut: CorteVigente): { anio: number; hasta: string } | undefined {
+  const [year, month] = cut.corte.split('-').map(Number);
+  if (year === undefined || month === 12) return undefined;
+  const [, m, d] = cut.fechaCorte.split('-').map(Number);
+  return { anio: year, hasta: `${d} ${MONTHS[(m ?? 1) - 1]}` };
+}
+
+/**
+ * The wording of one signing year (spec §10): «en 2025» / «2025», and for the partial cut year
+ * «entre el 1 ene y el 7 nov 2026» / «2026 (hasta el 7 nov)». The dates go in the figure, never only in a note.
+ */
+export function yearPeriod(cut: CorteVigente, anio: number) {
+  const partial = partialYear(cut);
+  if (partial?.anio !== anio) return { sentence: `en ${anio}`, caption: String(anio) };
+  return {
+    sentence: `entre el 1 ene y el ${partial.hasta} ${anio}`,
+    caption: `${anio} (hasta el ${partial.hasta})`,
   };
 }
 

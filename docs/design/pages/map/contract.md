@@ -277,6 +277,6 @@ interface DepartamentosDelCorte {
 
 - `anio` not in `anios` → 400 `{ "error": "anio_invalido", "anios": [...] }`, as `/resumen`.
 - Origin: `contratos` by `anio_firma` with the filters of `mapa_niveles_corte` (calculated; rule owner: the map's S08 location rule). Needs a gold model by year (`mapa_niveles_corte` grouped also by `anio_firma`); municipalities already have `anio_firma` in gold `mapa_municipios`.
-- Worker de datos keys: `datos/<corte>/mapa/departamentos-<anio>.json`, `datos/<corte>/mapa/municipios-<anio>.json` (6 years × 2 files).
+- ~~Worker de datos keys: `datos/<corte>/mapa/departamentos-<anio>.json`, `datos/<corte>/mapa/municipios-<anio>.json` (6 years × 2 files).~~ **Storage deviation (2026-11-28, build step):** the years go inside the two files the cut already has, so `scripts/cut.mjs`, `cut-verify.mjs` and the static site do not change. `departamentos.json` gains `anios` and `porAnio: { "<anio>": { nacional, departamentos: [{ codigo, contratosEnMunicipios, contratosSoloDepartamento }] } }`; `municipios.json` gains `anios` and, per municipality, `contratosPorAnio: { "<anio>": n }` (a year without contracts is absent, never 0). The API projects one year from them; the response shape above does not change. A cut published before this extension has no `anios`: without `?anio=` the API answers the window as before, with `?anio=` it answers 503.
 - Phase: MVP (TASK-10).
 - Real example (2025): `nacional` = 1,268,376 = 1,155,999 in municipalities + 105,933 only in a department + 6,444 without place.

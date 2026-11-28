@@ -79,13 +79,27 @@ def _warehouse(path: Path, corte: str = "2026-11") -> None:
             """
             create table mapa_niveles_corte as
             select *, 2021 as ventana_desde, 2026 as ventana_hasta, ? as corte from (values
-                ('municipio', '05', 640861),
-                ('departamento', '05', 25000),
-                ('departamento', '81', 1200),
-                ('sin_lugar', null, 300)
-            ) t(nivel, cod_dpto, contratos)
+                ('municipio', '05', 2025, 600000),
+                ('municipio', '05', 2026, 40861),
+                ('departamento', '05', 2025, 25000),
+                ('departamento', '81', 2021, 1200),
+                ('sin_lugar', null, 2025, 300)
+            ) t(nivel, cod_dpto, anio_firma, contratos)
             """,
             [corte],
+        )
+        # Por año: varias filas por municipio y año (otras columnas de agrupación); 2020 queda
+        # fuera de la ventana.
+        conn.execute(
+            """
+            create table mapa_municipios as
+            select * from (values
+                ('05001', 2020, 999),
+                ('05001', 2025, 500000),
+                ('05001', 2025, 100000),
+                ('05001', 2026, 40861)
+            ) t(cod_mpio, anio_firma, contratos)
+            """
         )
         conn.execute(
             """
@@ -272,9 +286,12 @@ def test_export_writes_the_contract_shape(tmp_path: Path) -> None:
         "tipo": "municipio",
         "departamento": {"codigo": "05", "iso": "CO-ANT", "nombre": "Antioquia"},
         "contratosUbicados": 640861,
+        "contratosPorAnio": {"2025": 600000, "2026": 40861},
     }
-    # Sin contratos ubicados: null, nunca 0.
+    assert municipios["anios"] == [2021, 2022, 2023, 2024, 2025, 2026]
+    # Sin contratos ubicados: null, nunca 0; y ningún año en contratosPorAnio.
     assert municipios["municipios"][1]["contratosUbicados"] is None
+    assert municipios["municipios"][1]["contratosPorAnio"] == {}
 
     departamentos = json.loads((out / "departamentos.json").read_text("utf-8"))
     assert departamentos["nacional"] == {
@@ -299,6 +316,27 @@ def test_export_writes_the_contract_shape(tmp_path: Path) -> None:
             "contratosSoloDepartamento": 1200,
         },
     ]
+    assert departamentos["anios"] == [2021, 2022, 2023, 2024, 2025, 2026]
+    assert set(departamentos["porAnio"]) == {str(a) for a in range(2021, 2027)}
+    assert departamentos["porAnio"]["2025"] == {
+        "nacional": {
+            "contratos": 625300,
+            "contratosEnMunicipios": 600000,
+            "contratosSoloDepartamento": 25000,
+            "contratosSinLugar": 300,
+        },
+        "departamentos": [
+            {"codigo": "05", "contratosEnMunicipios": 600000, "contratosSoloDepartamento": 25000},
+            {"codigo": "81", "contratosEnMunicipios": 0, "contratosSoloDepartamento": 0},
+        ],
+    }
+    # Un año sin contratos: ceros medidos, no ausencia.
+    assert departamentos["porAnio"]["2023"]["nacional"]["contratos"] == 0
+    # Los años suman la ventana.
+    assert (
+        sum(a["nacional"]["contratos"] for a in departamentos["porAnio"].values())
+        == departamentos["nacional"]["contratos"]
+    )
 
     corte = json.loads((out / "corte.json").read_text("utf-8"))
     assert corte["fechaCorte"] == "2026-11-07"

@@ -197,3 +197,60 @@ Ninguna. Resueltas por el usuario el 2026-11-17:
 | 27 | Ciclo del borde de la ficha (usuario, 2026-11-17, por la crítica de `elephant-ux` a `BottomSheet`) | **Siempre vuelve a la media:** media → completa → media → recogida → media. Cada toque mueve un paso y la cifra nunca desaparece sin pasar por la media |
 | 28 | Rótulo de la ficha (usuario, 2026-11-17, por la misma crítica) | **Una línea:** «Antioquia · DANE 05001» en un municipio y «DANE 05» en un departamento (+ «· Área no municipalizada» / «· Isla» cuando aplica). «Mapa de contratación pública» sale del rótulo fuera de Colombia y queda en la vista de Colombia; gana una línea de mapa en la ficha media. El `h1` sigue siendo el nombre (decisión 11b) |
 | 24 | Islas sin deformar (usuario, 2026-11-17) | **Las islas se escalan, nunca se estiran:** un solo factor de escala para el ancho y el alto, en todas partes. En el **recuadro de Colombia** (revisado el mismo día por el usuario): a la escala del país las islas son dos puntos y se ven mal, así que se dibujan **ampliadas** (el recuadro mide cerca del 18 % del alto del continente), con su forma y un solo factor de escala para las dos; como en la decisión 12, solo se acorta el mar entre ellas (Providencia arriba y a la derecha de San Andrés); el marco punteado se adapta a ellas y no al revés. El recuadro va **dentro del mapa, en su posición geográfica aproximada**: en el Caribe, en la esquina noroeste del continente, a la latitud de La Guajira; se mueve y se acerca con el mapa, y el encuadre del país lo incluye para que siempre se vea al llegar. Un toque en el recuadro va al archipiélago. En la **vista del archipiélago** (`/mapa/departamento/88` y sus dos municipios) las islas **se quedan donde estaba el recuadro**, con la misma disposición: la cámara vuela al recuadro con el vuelo de siempre, nunca a la posición real en el Caribe (que dejaría dos puntos con 90 km de mar). El marco punteado queda como contorno del departamento; cada isla lleva su nombre debajo («San Andrés», «Providencia»), y la ficha media suma la nota «En el mapa se acorta la distancia entre San Andrés y Providencia (unos 90 km) para verlas juntas, a la misma escala y sin cambiar su forma.». Las islas se proyectan con el coseno de su propia latitud (12,9°) y no con el de Colombia (4,5°), que las ensancharía cerca de 2 % (lo hace la pantalla construida, `archipelagoPanel`; el boceto usa la geometría de muestra). Con zoom, la escala sigue siendo uniforme (la cámara tiene un solo factor `k`) |
+
+## 10. Extensión: Colombia por año (boceto A elegido y **Aprobación 1** el 2026-11-28; **Aprobación 2** el 2026-11-28, con 3 puntos menores pendientes en [validation.md](validation.md))
+
+Boceto: [`bocetos-anio-colombia.html`](bocetos-anio-colombia.html), opción A. Contrato: «Extension: Colombia by year» en [`contract.md`](contract.md). Cifras: «Colombia by year» en [`data.md`](data.md).
+
+### Propósito
+
+Responde: ¿cuántos contratos públicos se firmaron en Colombia en un año, y dónde quedaron? **Prueba de 10 segundos:** «1.268.376 contratos firmados en 2025 en Colombia; elijo otro año al lado del buscador; esto no mide riesgo».
+
+### Contenido y jerarquía (Colombia, `/mapa?anio=2025`)
+
+Esta tabla sustituye en Colombia las filas de cifra, desglose y tabla de la sección 2. El resto de la sección 2 no cambia.
+
+| Orden | Contenido | Campo(s) del contrato | Componente | Tokens | Si falta / es nulo | Fase |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Buscador y año en la misma fila (`searchRow`, como en las fichas). Las opciones son los años de `anios`; la del año de corte dice «2026 (hasta el 7 nov)» | `anios`, `anio`, `corte` | Input + SelectorAnio (Select) | `--el-control-height`, `--el-space-8` | Sin `anios`: no se muestra el selector y la vista queda en todo el periodo, como hoy | MVP |
+| 2 | Cifra clave: «1.268.376 contratos», con el contexto «firmados en 2025 en Colombia». En el año de corte: «firmados entre el 1 ene y el 7 nov 2026 en Colombia» | `nacional.contratos`, `anio`, `corte` | KeyFigure (count, `unit`) | `--el-size-title`, `--el-size-section`, `--el-weight-heading` | Error: estado de error de la sección 4 | MVP |
+| 3 | «Elige un departamento. Este mapa todavía no mide riesgo.», las fuentes con fecha y «Volver al mapa» (sin cambios) | `corte` | — / Button (secundario) | `--el-color-text-muted` | — | MVP |
+| 4 | «Dónde quedó cada contrato»: tres filas con su línea de explicación. En «sin lugar identificado» se agrega: «Los años anteriores tienen más contratos sin lugar.» | `nacional.contratosEnMunicipios`, `contratosSoloDepartamento`, `contratosSinLugar` | KeyFigure / lista actual | (actuales) | Un 0 se muestra como 0: es un conteo, no un dato faltante | MVP |
+| 5 | «Contratos por departamento, 2025»: la tabla actual con las cifras del año | `departamentos[]` del año | DataTable (plegable) | (actuales) | — | MVP |
+| 6 | Mapa: el relleno sigue neutro (decisión 3); la trama gris marca los municipios sin contratos ubicados ese año | `municipios[].contratosUbicados` del año | Map with legend | `--el-color-missing` (actual) | `null` → trama «Sin datos» | MVP |
+
+### Comportamiento
+
+- Cambiar el año pide `/api/mapa/departamentos?anio=` y `/api/mapa/municipios?anio=`. Cambian la cifra, el desglose, la tabla y la trama, sin mover la cámara ni la altura de la ficha.
+- **Un solo año para todo el mapa:** el año elegido en Colombia sigue en la ficha del departamento o del municipio, y el que se elige en una ficha sigue al volver a Colombia.
+- **URL:** `?anio=2025` en `/mapa`, igual que en las fichas. Sin `anio`, incluidos los enlaces ya compartidos, abre en el **último año completo** (el año anterior al del corte: 2025). Con un `anio` fuera de `anios`, se muestra el estado «año inválido» que ya tienen las fichas.
+- **Foco:** después de cambiar el año, el foco se queda en el selector, como en las fichas (historia `FocusAfterYear`).
+- No hay animación nueva.
+
+### Estados
+
+- **Carga del año:** la cifra y el desglose muestran el estado de carga actual. El mapa conserva la trama anterior hasta que llega la nueva.
+- **Error al pedir un año:** el mensaje actual con «Reintentar». El selector sigue en el año que se pidió.
+- **Año de corte:** las fechas parciales van en el control y en la cifra, nunca solo en una nota.
+- **Sin datos:** solo la trama del mapa. Un departamento sin contratos en el año muestra 0, porque es un conteo.
+
+### Maquetación
+
+- **390 px:** la fila de buscador y año va en la ficha, como ya está en las fichas. A 320 px el texto del buscador se recorta, igual que hoy.
+- **1280 px:** la misma fila arriba del panel izquierdo (boceto A, marco de escritorio).
+
+### Textos
+
+- «firmados en 2025 en Colombia» y «firmados entre el 1 ene y el 7 nov 2026 en Colombia».
+- Opción del selector para el año de corte: «2026 (hasta el 7 nov)».
+- «Los años anteriores tienen más contratos sin lugar.»
+- Fuentes: «SECOP II y SECOP I, DANE. Datos al 7 nov 2026.»
+
+### Componentes
+
+No hay componentes nuevos. Se reutilizan SelectorAnio, KeyFigure (`unit`, v1.11.0) y DataTable (v1.12.0). Falta comprobar si SelectorAnio puede rotular el año de corte como parcial (`2026 (hasta el 7 nov)`). Si no puede, es un estado nuevo del componente, en el paso 3.
+
+### Preguntas abiertas
+
+1. ~~¿Las fichas también rotulan 2026 como «hasta el 7 nov»?~~ Decidido el 2026-11-28: sí, el mismo texto en todo el mapa.
+2. ~~¿Aceptamos que los enlaces ya compartidos abran en 2025 en vez de 7.456.749?~~ Aceptado con la Aprobación 1 (2026-11-28).

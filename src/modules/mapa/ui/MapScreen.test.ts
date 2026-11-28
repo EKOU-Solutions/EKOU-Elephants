@@ -2,9 +2,17 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MapPageState } from './MapPage/MapPage';
-import { initialState, loadMap, MapScreen, placeAddress } from './MapScreen';
+import {
+  initialState,
+  loadMap,
+  loadYear,
+  MapScreen,
+  mapYearOf,
+  placeAddress,
+  watchYear,
+} from './MapScreen';
 import { parseRoute } from './mapModel';
-import { sampleData, sampleMap } from './sample';
+import { sampleData, sampleMap, sampleYear } from './sample';
 
 /** A fetch that answers from the real sample (cut 2026-11), or with `status` for the listed URLs. */
 function fakeFetch(failing: Record<string, number> = {}) {
@@ -115,7 +123,7 @@ describe('MapScreen first render', () => {
 });
 
 describe('placeAddress (the place and its year, each its own part of the address)', () => {
-  it('a municipality or a department keeps the year; the country and an invalid link drop it', () => {
+  it('every place keeps the year, the country too (spec §10); only a broken link drops it', () => {
     expect(placeAddress({ view: 'municipality', code: '70678' }, 2024)).toBe(
       '/mapa/70678?anio=2024',
     );
@@ -123,7 +131,132 @@ describe('placeAddress (the place and its year, each its own part of the address
       '/mapa/departamento/70?anio=2024',
     );
     expect(placeAddress({ view: 'municipality', code: '70678' }, undefined)).toBe('/mapa/70678');
-    expect(placeAddress({ view: 'country' }, 2024)).toBe('/mapa');
+    expect(placeAddress({ view: 'country' }, 2024)).toBe('/mapa?anio=2024');
+    expect(placeAddress({ view: 'country' }, undefined)).toBe('/mapa');
     expect(placeAddress(parseRoute('/hola'), 2024)).toBe('/mapa');
+  });
+});
+
+describe('mapYearOf (one year for the whole map, spec §10)', () => {
+  it('a link without a year opens on the last complete year, never the partial cut year', () => {
+    expect(mapYearOf(sampleMap, undefined)).toEqual({
+      anio: 2025,
+      anios: [2021, 2022, 2023, 2024, 2025, 2026],
+    });
+  });
+
+  it('a year of the cut is kept, the partial one too', () => {
+    expect(mapYearOf(sampleMap, '2022')?.anio).toBe(2022);
+    expect(mapYearOf(sampleMap, '2026')?.anio).toBe(2026);
+  });
+
+  it('a year that does not exist shows the last complete one and says which was asked', () => {
+    for (const asked of ['2019', '2027', 'abc', ''])
+      expect(mapYearOf(sampleMap, asked)).toMatchObject({ anio: 2025, invalid: asked });
+  });
+
+  it('a cut published before the years: no year, the map stays on the window', () => {
+    const { anios: _, ...departments } = sampleData.departments;
+    const old = { ...sampleMap, data: { ...sampleMap.data, departments } };
+    expect(mapYearOf(old, '2025')).toBeUndefined();
+  });
+});
+
+describe('loadYear', () => {
+  const answers = (corte = sampleData.cut.corte) => {
+    const { departments, municipalities } = sampleYear(2025);
+    const asked: string[] = [];
+    const fetcher = async (url: string) => {
+      asked.push(url);
+      const body = url.startsWith('/api/mapa/departamentos?anio=2025')
+        ? { ...departments, corte }
+        : url.startsWith('/api/mapa/municipios?anio=2025')
+          ? { ...municipalities, corte }
+          : null;
+      return new Response(body ? JSON.stringify(body) : null, { status: body ? 200 : 404 });
+    };
+    return { fetcher, asked };
+  };
+
+  it('reads the two counts of the year and keeps the shapes already drawn', async () => {
+    const { fetcher, asked } = answers();
+    const map = await loadYear(sampleMap, 2025, new AbortController().signal, fetcher);
+    expect(asked.sort()).toEqual([
+      '/api/mapa/departamentos?anio=2025',
+      '/api/mapa/municipios?anio=2025',
+    ]);
+    expect(map.data.departments.nacional.contratos).toBe(1268376);
+    expect(map.municipalities.get('05001')?.contratosUbicados).toBe(53396);
+    expect(map.departmentShapes).toBe(sampleMap.departmentShapes);
+  });
+
+  it('never mixes the year of another cut: fails after one read past the cache', async () => {
+    const { fetcher, asked } = answers('2026-10');
+    await expect(loadYear(sampleMap, 2025, new AbortController().signal, fetcher)).rejects.toThrow(
+      'Cortes distintos',
+    );
+    expect(asked).toHaveLength(4);
+  });
+});
+
+describe('watchYear (the effect that reads the year)', () => {
+  /** A loader whose answers the test releases by hand, in any order. */
+  const manual = () => {
+    const pending = new Map<number, { ok: () => void; fail: () => void }>();
+    const loader = (_: unknown, anio: number) =>
+      new Promise<typeof sampleMap>((resolve, reject) =>
+        pending.set(anio, { ok: () => resolve(sampleMap), fail: () => reject(new Error('503')) }),
+      );
+    return { loader, pending };
+  };
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  it('says «loading», then «ready» with the map', async () => {
+    const { loader, pending } = manual();
+    const seen: string[] = [];
+    watchYear(
+      sampleMap,
+      2024,
+      (l, map) => seen.push(`${l.anio}:${l.status}:${Boolean(map)}`),
+      loader,
+    );
+    pending.get(2024)?.ok();
+    await flush();
+    expect(seen).toEqual(['2024:loading:false', '2024:ready:true']);
+  });
+
+  it('a quick change 2024 → 2023: only 2023 is applied, even if 2024 answers last', async () => {
+    const { loader, pending } = manual();
+    const seen: string[] = [];
+    const report = (l: { anio: number; status: string }) => seen.push(`${l.anio}:${l.status}`);
+    const stop2024 = watchYear(sampleMap, 2024, report, loader);
+    stop2024();
+    watchYear(sampleMap, 2023, report, loader);
+    pending.get(2023)?.ok();
+    pending.get(2024)?.ok();
+    await flush();
+    expect(seen).toEqual(['2024:loading', '2023:loading', '2023:ready']);
+  });
+
+  it('an error says so; «Reintentar» reads the year again', async () => {
+    const { loader, pending } = manual();
+    const seen: string[] = [];
+    const report = (l: { anio: number; status: string }) => seen.push(`${l.anio}:${l.status}`);
+    watchYear(sampleMap, 2024, report, loader);
+    pending.get(2024)?.fail();
+    await flush();
+    watchYear(sampleMap, 2024, report, loader);
+    pending.get(2024)?.ok();
+    await flush();
+    expect(seen).toEqual(['2024:loading', '2024:error', '2024:loading', '2024:ready']);
+  });
+
+  it('a cancelled year that fails says nothing', async () => {
+    const { loader, pending } = manual();
+    const seen: string[] = [];
+    watchYear(sampleMap, 2024, (l) => seen.push(l.status), loader)();
+    pending.get(2024)?.fail();
+    await flush();
+    expect(seen).toEqual(['loading']);
   });
 });

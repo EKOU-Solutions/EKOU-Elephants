@@ -41,6 +41,8 @@ export type ResumenMunicipalProps = {
   anios: number[];
   onAnioChange: (anio: number) => void;
   onReintentar?: () => void;
+  /** The cut's own year, still partial: its option says «2026 (hasta el 7 nov)». */
+  parcial?: AnioParcial;
   /** Starts with the exact-figures table open (the button opens it). */
   detalleAbierto?: boolean;
 };
@@ -52,18 +54,35 @@ export type ResumenMunicipalProps = {
 export const EnPanel = createContext(false);
 
 /** The year selector: in the panel it is in the header, under the title; in the sheet, in the section. */
+/** The cut's own year before its December cut: «2026 (hasta el 7 nov)» (map spec §10). */
+export interface AnioParcial {
+  anio: number;
+  /** «7 nov». */
+  hasta: string;
+}
+
 export function SelectorAnio({
   anio,
   anios,
   onAnioChange,
   fullWidth,
+  parcial,
+  sinGasto = false,
 }: {
   anio: number;
   anios: number[];
   onAnioChange: (anio: number) => void;
   /** Fills its box (the year next to the map's search). */
   fullWidth?: boolean;
+  /** The cut's year, still partial: its option says so («2026 (hasta el 7 nov)»). */
+  parcial?: AnioParcial;
+  /** A view without spending (Colombia): no «sin detalle de gasto» on the early years. */
+  sinGasto?: boolean;
 }) {
+  const etiqueta = (a: number) => {
+    if (a === parcial?.anio) return `${a} (hasta el ${parcial.hasta})`;
+    return !sinGasto && a < PRIMER_ANIO_CUIPO ? `${a} · sin detalle de gasto` : String(a);
+  };
   return (
     <Select
       label="Año"
@@ -71,10 +90,7 @@ export function SelectorAnio({
       fullWidth={fullWidth}
       value={String(anio)}
       onChange={(e) => onAnioChange(Number(e.target.value))}
-      options={anios.map((a) => ({
-        value: String(a),
-        label: a < PRIMER_ANIO_CUIPO ? `${a} · sin detalle de gasto` : String(a),
-      }))}
+      options={anios.map((a) => ({ value: String(a), label: etiqueta(a) }))}
     />
   );
 }
@@ -90,6 +106,7 @@ export function ResumenMunicipal({
   onAnioChange,
   onReintentar,
   detalleAbierto = false,
+  parcial,
 }: ResumenMunicipalProps) {
   const titleId = useId();
   const enPanel = useContext(EnPanel);
@@ -101,7 +118,7 @@ export function ResumenMunicipal({
         Gasto público{nombre ? ` de ${nombre}` : ''}
       </h2>
       {!enPanel && anio !== undefined && anios.length > 0 ? (
-        <SelectorAnio anio={anio} anios={anios} onAnioChange={onAnioChange} />
+        <SelectorAnio anio={anio} anios={anios} onAnioChange={onAnioChange} parcial={parcial} />
       ) : null}
       <p className={styles.srOnly} aria-live="polite">
         {anunciar(status, datos)}

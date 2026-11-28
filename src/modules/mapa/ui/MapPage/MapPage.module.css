@@ -267,15 +267,21 @@
   gap: var(--el-space-8);
 }
 
+/* One row always (the crumbs and the camera sit under it, camera.ts): the search gives way to the
+   year, down to its icon and a few letters; its placeholder may be cut, the year never (spec §10). */
 .searchField {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: calc(var(--el-control-height) * 2);
 }
 
-/* Wide enough for «2026» and the arrow; the longer option names show only in the open list. */
+/* As wide as the chosen year, whole: «2026 (hasta el 7 nov)». */
 .searchYear {
-  flex: none;
-  width: calc(var(--el-control-height) * 2.5);
+  flex: 0 1 auto;
+  min-width: calc(var(--el-control-height) * 2.5);
+}
+
+.searchYear select {
+  field-sizing: content;
 }
 
 /* Year selector, then its figure: a strong rule keeps the figure from mixing with the filter. */

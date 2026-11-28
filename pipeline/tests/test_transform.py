@@ -496,5 +496,5 @@ def test_every_contract_in_the_window_falls_in_one_level(
     assert ventana is not None and sum(niveles.values()) == ventana[0]
     # La gobernación de Arauca ("Arauca»Arauca") queda en el departamento, no se pierde.
     assert warehouse.execute(
-        "select contratos from mapa_niveles_corte where nivel = 'departamento' and cod_dpto = '81'"
+        "select sum(contratos) from mapa_niveles_corte where nivel = 'departamento' and cod_dpto = '81'"
     ).fetchone() == (1,)

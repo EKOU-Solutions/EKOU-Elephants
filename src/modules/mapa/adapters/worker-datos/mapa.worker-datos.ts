@@ -4,8 +4,8 @@ import type { ConsultarResumen } from '../../application/ports/consultar-resumen
 import {
   CorteNoDisponible,
   type CorteVigente,
-  type DepartamentosDelCorte,
-  type MunicipiosDelCorte,
+  type DepartamentosArchivo,
+  type MunicipiosArchivo,
 } from '../../domain/mapa';
 import type { ResumenDelTerritorio } from '../../domain/resumen-municipal';
 
@@ -49,6 +49,9 @@ const corteId = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const ventana = z.object({ desde: z.number().int(), hasta: z.number().int() }).strict();
 
 const esquemaPuntero = z.object({ corte: corteId });
+// Signing years (extension «Colombia by year»). Optional: cuts published before it lack them.
+const anios = z.array(z.number().int()).min(1).optional();
+const claveAnio = z.string().regex(/^\d{4}$/);
 
 const esquemaCorte = z
   .object({
@@ -74,6 +77,7 @@ const esquemaMunicipios = z
   .object({
     corte: corteId,
     ventana,
+    anios,
     municipios: z.array(
       z
         .object({
@@ -89,6 +93,8 @@ const esquemaMunicipios = z
             .strict(),
           // Missing data is null, never 0.
           contratosUbicados: z.number().int().positive().nullable(),
+          // A year without located contracts is absent, never 0.
+          contratosPorAnio: z.record(claveAnio, z.number().int().positive()).optional(),
         })
         .strict(),
     ),
@@ -97,24 +103,26 @@ const esquemaMunicipios = z
 
 const conteo = z.number().int().nonnegative();
 
+const nacional = z
+  .object({
+    contratos: conteo,
+    contratosEnMunicipios: conteo,
+    contratosSoloDepartamento: conteo,
+    contratosSinLugar: conteo,
+  })
+  .strict()
+  .refine(
+    (n) =>
+      n.contratos === n.contratosEnMunicipios + n.contratosSoloDepartamento + n.contratosSinLugar,
+    'el total nacional no cuadra con sus niveles',
+  );
+
 const esquemaDepartamentos = z
   .object({
     corte: corteId,
     ventana,
-    nacional: z
-      .object({
-        contratos: conteo,
-        contratosEnMunicipios: conteo,
-        contratosSoloDepartamento: conteo,
-        contratosSinLugar: conteo,
-      })
-      .strict()
-      .refine(
-        (n) =>
-          n.contratos ===
-          n.contratosEnMunicipios + n.contratosSoloDepartamento + n.contratosSinLugar,
-        'el total nacional no cuadra con sus niveles',
-      ),
+    anios,
+    nacional,
     departamentos: z.array(
       z
         .object({
@@ -126,6 +134,25 @@ const esquemaDepartamentos = z
         })
         .strict(),
     ),
+    porAnio: z
+      .record(
+        claveAnio,
+        z
+          .object({
+            nacional,
+            departamentos: z.array(
+              z
+                .object({
+                  codigo: z.string().regex(/^\d{2}$/),
+                  contratosEnMunicipios: conteo,
+                  contratosSoloDepartamento: conteo,
+                })
+                .strict(),
+            ),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict();
 
@@ -233,14 +260,14 @@ export function mapaDesdeDatos(almacen: AlmacenObjetos): ConsultarMapa {
       return corte;
     },
 
-    async municipios(corte: string): Promise<MunicipiosDelCorte | null> {
+    async municipios(corte: string): Promise<MunicipiosArchivo | null> {
       const datos = await leerJson(claves.municipios(corte), esquemaMunicipios);
       if (datos && datos.corte !== corte)
         throw new CorteNoDisponible('los municipios son de otro corte');
       return datos;
     },
 
-    async departamentos(corte: string): Promise<DepartamentosDelCorte | null> {
+    async departamentos(corte: string): Promise<DepartamentosArchivo | null> {
       const datos = await leerJson(claves.departamentos(corte), esquemaDepartamentos);
       if (datos && datos.corte !== corte)
         throw new CorteNoDisponible('los departamentos son de otro corte');

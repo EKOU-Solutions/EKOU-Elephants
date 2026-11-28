@@ -25,12 +25,15 @@ models:
   - name: mapa_niveles_corte
     description: >
       Contratos del corte por nivel territorial (municipio, departamento, sin lugar) y
-      departamento, para el mapa de dos niveles (TASK-09).
+      departamento y año de firma, para el mapa de dos niveles (TASK-09) y Colombia por año.
     data_tests:
       - unique_combination:
           arguments:
-            columns: [nivel, cod_dpto]
+            columns: [nivel, cod_dpto, anio_firma]
     columns:
+      - name: anio_firma
+        data_tests:
+          - not_null
       - name: nivel
         data_tests:
           - not_null

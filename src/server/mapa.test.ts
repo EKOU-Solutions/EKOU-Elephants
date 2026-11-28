@@ -63,6 +63,69 @@ const departamentos = {
   ],
 };
 
+const ANIOS = [2021, 2022, 2023, 2024, 2025, 2026];
+
+// The files with years (extension «Colombia by year»), real values for 2025.
+const municipiosConAnios = {
+  ...municipios,
+  anios: ANIOS,
+  municipios: [
+    {
+      ...medellin,
+      contratosPorAnio: {
+        '2021': 97754,
+        '2022': 65220,
+        '2023': 47095,
+        '2024': 44710,
+        '2025': 53396,
+        '2026': 48760,
+      },
+    },
+    { ...cacahual, contratosPorAnio: {} },
+  ],
+};
+const nacional2025 = {
+  contratos: 1268376,
+  contratosEnMunicipios: 1155999,
+  contratosSoloDepartamento: 105933,
+  contratosSinLugar: 6444,
+};
+const departamentosConAnios = {
+  ...departamentos,
+  anios: ANIOS,
+  porAnio: Object.fromEntries(
+    ANIOS.map((a) => [
+      String(a),
+      a === 2025
+        ? {
+            nacional: nacional2025,
+            departamentos: [
+              { codigo: '81', contratosEnMunicipios: 3643, contratosSoloDepartamento: 2199 },
+            ],
+          }
+        : {
+            nacional: {
+              contratos: 0,
+              contratosEnMunicipios: 0,
+              contratosSoloDepartamento: 0,
+              contratosSinLugar: 0,
+            },
+            departamentos: [
+              { codigo: '81', contratosEnMunicipios: 0, contratosSoloDepartamento: 0 },
+            ],
+          },
+    ]),
+  ),
+};
+
+function conAnios(): Record<string, string> {
+  return {
+    ...publicado(),
+    [claves.municipios('2026-11')]: JSON.stringify(municipiosConAnios),
+    [claves.departamentos('2026-11')]: JSON.stringify(departamentosConAnios),
+  };
+}
+
 function publicado(): Record<string, string> {
   return {
     [claves.puntero]: JSON.stringify({ corte: '2026-11' }),
@@ -132,6 +195,7 @@ describe('GET /api/mapa/municipios', () => {
   it('devuelve los municipios del corte vigente, con null cuando no hay datos', async () => {
     const res = await app().app.request('/api/mapa/municipios');
     expect(res.status).toBe(200);
+    // A cut published before «Colombia by year»: no `anios`, the page stays on the window.
     expect(await res.json()).toEqual(municipios);
   });
 
@@ -185,6 +249,87 @@ describe('GET /api/mapa/departamentos', () => {
   it('responde 503 si faltan los departamentos del corte', async () => {
     const { [claves.departamentos('2026-11')]: _, ...objetos } = publicado();
     expect((await app(objetos).app.request('/api/mapa/departamentos')).status).toBe(503);
+  });
+});
+
+describe('Colombia por año (?anio=)', () => {
+  it('sin anio devuelve la ventana, sin las cifras por año', async () => {
+    const dep = await (await app(conAnios()).app.request('/api/mapa/departamentos')).json();
+    expect(dep).toEqual({ ...departamentos, anios: ANIOS });
+    const mun = await (await app(conAnios()).app.request('/api/mapa/municipios')).json();
+    expect(mun).toEqual({ ...municipios, anios: ANIOS });
+  });
+
+  it('con anio devuelve el total nacional y los departamentos de ese año', async () => {
+    const res = await app(conAnios()).app.request('/api/mapa/departamentos?anio=2025');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ...departamentos,
+      anio: 2025,
+      anios: ANIOS,
+      nacional: nacional2025,
+      departamentos: [
+        {
+          ...departamentos.departamentos[0],
+          contratosEnMunicipios: 3643,
+          contratosSoloDepartamento: 2199,
+        },
+      ],
+    });
+    expect(res.headers.get('cache-control')).toBe(
+      'public, max-age=300, stale-while-revalidate=86400',
+    );
+  });
+
+  it('con anio cada municipio trae su conteo del año; sin contratos ese año es null', async () => {
+    const res = await app(conAnios()).app.request('/api/mapa/municipios?anio=2025');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      ...municipios,
+      anio: 2025,
+      anios: ANIOS,
+      municipios: [{ ...medellin, contratosUbicados: 53396 }, cacahual],
+    });
+  });
+
+  it.each(['2020', '2027', 'abc', ''])('anio=%s fuera de la lista responde 400', async (anio) => {
+    for (const ruta of ['departamentos', 'municipios']) {
+      const res = await app(conAnios()).app.request(`/api/mapa/${ruta}?anio=${anio}`);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'anio_invalido', anios: ANIOS });
+    }
+  });
+
+  it('un corte publicado sin años responde 503 si se pide un año', async () => {
+    for (const ruta of ['departamentos', 'municipios']) {
+      expect((await app().app.request(`/api/mapa/${ruta}?anio=2025`)).status).toBe(503);
+    }
+  });
+
+  it('responde 503 si un año no cuadra con sus niveles', async () => {
+    const roto = {
+      ...departamentosConAnios,
+      porAnio: {
+        ...departamentosConAnios.porAnio,
+        '2025': { nacional: { ...nacional2025, contratos: 1 }, departamentos: [] },
+      },
+    };
+    const objetos = { ...conAnios(), [claves.departamentos('2026-11')]: JSON.stringify(roto) };
+    expect((await app(objetos).app.request('/api/mapa/departamentos?anio=2025')).status).toBe(503);
+  });
+
+  it('responde 503 si un municipio trae un año en 0 en vez de ausente', async () => {
+    const roto = {
+      ...municipiosConAnios,
+      municipios: [{ ...cacahual, contratosPorAnio: { '2025': 0 } }],
+    };
+    const objetos = { ...conAnios(), [claves.municipios('2026-11')]: JSON.stringify(roto) };
+    expect((await app(objetos).app.request('/api/mapa/municipios?anio=2025')).status).toBe(503);
+  });
+
+  it('el municipio seleccionado sigue con la ventana', async () => {
+    const res = await app(conAnios()).app.request('/api/mapa/municipios/05001');
+    expect(((await res.json()) as { contratosUbicados: number }).contratosUbicados).toBe(356935);
   });
 });
 

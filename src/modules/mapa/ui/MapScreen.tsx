@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { placeTitle } from '../../../../pages-site/src/lib/site';
 import type { CorteVigente, DepartamentosDelCorte, MunicipiosDelCorte } from '../domain/mapa';
 import type { TopoJson } from './geometry';
-import { MapPage, type MapPageState } from './MapPage/MapPage';
+import { MapPage, type MapPageState, type MapYear } from './MapPage/MapPage';
 import {
   canonicalPath,
+  lastCompleteYear,
   type MapRoute,
   type PreparedMap,
   parseRoute,
+  partialYear,
   prepareMap,
   routePath,
+  withYearCounts,
 } from './mapModel';
 import { parseAnio, useResumen, withAnio } from './useResumen';
 
@@ -51,6 +54,51 @@ export async function loadMap(
   return prepareMap({ cut, departments, municipalities, topology });
 }
 
+/**
+ * The counts of one signing year (spec §10) over the map already read: `?anio=` of the departments and
+ * the municipalities. Like `loadMap`, never figures of another cut: one more read past the cache, then it fails.
+ */
+export async function loadYear(
+  base: PreparedMap,
+  anio: number,
+  signal: AbortSignal,
+  fetcher: Fetch = fetch,
+  fresh = false,
+): Promise<PreparedMap> {
+  const getJson = async <T,>(url: string): Promise<T> => {
+    const response = await fetcher(url, fresh ? { signal, cache: 'no-cache' } : { signal });
+    if (!response.ok) throw new Error(`${url}: ${response.status}`);
+    return (await response.json()) as T;
+  };
+  const [departments, municipalities] = await Promise.all([
+    getJson<DepartamentosDelCorte>(`/api/mapa/departamentos?anio=${anio}`),
+    getJson<MunicipiosDelCorte>(`/api/mapa/municipios?anio=${anio}`),
+  ]);
+  const corte = base.data.cut.corte;
+  if (departments.corte !== corte || municipalities.corte !== corte) {
+    if (!fresh) return loadYear(base, anio, signal, fetcher, true);
+    throw new Error(`Cortes distintos: ${corte}, ${departments.corte} y ${municipalities.corte}`);
+  }
+  return withYearCounts(base, departments, municipalities);
+}
+
+/**
+ * The year of the whole map (spec §10): the one the address asks for if the cut has it, else the last
+ * complete year (also for a link without `?anio=`). `invalid` is a year asked for that does not exist.
+ * A cut published before «Colombia by year» has no `anios`: no year, the map stays on the window.
+ */
+export function mapYearOf(
+  map: PreparedMap,
+  asked: string | undefined,
+): { anio: number; anios: number[]; invalid?: string } | undefined {
+  const { anios } = map.data.departments;
+  if (!anios?.length) return undefined;
+  const pedido = asked !== undefined && /^\d{4}$/.test(asked) ? Number(asked) : Number.NaN;
+  if (anios.includes(pedido)) return { anio: pedido, anios };
+  const anio = lastCompleteYear(map.data.cut.corte, anios) ?? pedido;
+  return asked === undefined ? { anio, anios } : { anio, anios, invalid: asked };
+}
+
 // A generated page waits this long for the data before the app takes over anyway (it then loads them).
 const INITIAL_TIMEOUT_MS = 8000;
 
@@ -74,10 +122,38 @@ export async function initialState(
   );
 }
 
-/** The address of a place with its year; the country has no summary, so no year. */
+/** The address of a place with its year (one year for the whole map, spec §10); a broken link has none. */
 export function placeAddress(route: MapRoute, anio: string | number | undefined): string {
-  const hasSummary = route.view === 'municipality' || route.view === 'department';
-  return withAnio(routePath(route), hasSummary ? anio : undefined);
+  return withAnio(routePath(route), route.view === 'invalid' ? undefined : anio);
+}
+
+// While the map (and so its years) is unknown, no summary is read: it would be read again for the year.
+const WAITING: MapRoute = { view: 'country' };
+
+export type YearLoad = { anio: number; status: 'loading' | 'error' | 'ready' };
+
+/**
+ * Reads the counts of one year and reports «loading», then «ready» with the map or «error». The
+ * returned function cancels it: a year left behind (a quick change, another map) never reports again,
+ * even if its answer was already on the way.
+ */
+export function watchYear(
+  base: PreparedMap,
+  anio: number,
+  report: (load: YearLoad, map?: PreparedMap) => void,
+  loader: (base: PreparedMap, anio: number, signal: AbortSignal) => Promise<PreparedMap> = loadYear,
+): () => void {
+  const control = new AbortController();
+  report({ anio, status: 'loading' });
+  loader(base, anio, control.signal).then(
+    (map) => {
+      if (!control.signal.aborted) report({ anio, status: 'ready' }, map);
+    },
+    () => {
+      if (!control.signal.aborted) report({ anio, status: 'error' });
+    },
+  );
+  return () => control.abort();
 }
 
 export interface MapScreenProps {
@@ -105,10 +181,23 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
   });
   const [state, setState] = useState<MapPageState>(initial ?? { status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  // The year is its own part of the address (`?anio=`), apart from the place; the country has none.
+  // The year is its own part of the address (`?anio=`), apart from the place, and the same in every view.
   const [anio, setAnio] = useState(() => parseAnio(window.location.search));
+  // A year the link asked for that does not exist: the warning stays until the person picks one.
+  const [invalidYear, setInvalidYear] = useState<string>();
+  const base = state.status === 'ready' ? state.map : undefined;
+  const year = useMemo(() => (base ? mapYearOf(base, anio) : undefined), [base, anio]);
+  // The map with the counts of the year; the last one read stays while the next one loads.
+  const [yearMap, setYearMap] = useState<PreparedMap>();
+  const [yearLoad, setYearLoad] = useState<YearLoad>();
+  const [yearAttempt, setYearAttempt] = useState(0);
   const [resumenAttempt, setResumenAttempt] = useState(0);
-  const resumen = useResumen(route, anio, resumenAttempt);
+  // With years, the summary reads the map's year (never the API's default); without them, the address's.
+  const resumen = useResumen(
+    base ? route : WAITING,
+    year ? String(year.anio) : anio,
+    resumenAttempt,
+  );
 
   // `attempt` re-runs the load on «Reintentar»; with data already read, the first load is skipped.
   useEffect(() => {
@@ -125,28 +214,48 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
     return () => control.abort();
   }, [attempt, initial]);
 
+  // The counts of the year: the figures say «loading» while the map keeps the previous hatch (spec §10).
+  const yearAnio = year?.anio;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `yearAttempt` only forces a new read
+  useEffect(() => {
+    if (!base || yearAnio === undefined) return;
+    return watchYear(base, yearAnio, (load, map) => {
+      if (map) setYearMap(map);
+      setYearLoad(load);
+    });
+  }, [base, yearAnio, yearAttempt]);
+
+  // A year that does not exist: the address shows the one on screen, and the page warns once.
+  useEffect(() => {
+    if (!year?.invalid) return;
+    setInvalidYear(year.invalid);
+    setAnio(String(year.anio));
+    window.history.replaceState(null, '', placeAddress(route, year.anio));
+  }, [year, route]);
+
   // Each place adds a history entry; the map flies to it (FullscreenMap), and Back flies back.
-  // Another place keeps the year; the country drops it.
+  // Every place keeps the year, the country too (spec §10).
   const navigate = (next: MapRoute) => {
     const path = placeAddress(next, anio);
     if (path !== window.location.pathname + window.location.search)
       window.history.pushState(null, '', path);
     setRoute(next);
-    if (next.view !== 'municipality' && next.view !== 'department') setAnio(undefined);
+    setInvalidYear(undefined);
   };
 
   // Another year is one more history entry: Back returns to the year before.
   const changeAnio = (next: number) => {
     window.history.pushState(null, '', placeAddress(route, next));
     setAnio(String(next));
+    setInvalidYear(undefined);
   };
 
-  // The link asked for a year that does not exist: the address shows the real one, while the year
-  // used to read stays (so nothing is read again and the warning stays until the person picks one).
+  // A cut without years (published before spec §10): the summary's API says the year asked for does
+  // not exist, and the address shows the one it answered. With years, `mapYearOf` decides it above.
   useEffect(() => {
-    if (resumen.status === 'ready' && resumen.anioInvalido !== undefined)
+    if (!year && resumen.status === 'ready' && resumen.anioInvalido !== undefined)
       window.history.replaceState(null, '', withAnio(window.location.pathname, resumen.datos.anio));
-  }, [resumen]);
+  }, [resumen, year]);
 
   useEffect(() => {
     const onPop = () => {
@@ -158,17 +267,29 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
   }, []);
 
   // The tab says where you are, with the generated page's own title, so it never changes on mount.
-  const title = useMemo(
-    () => (state.status === 'ready' ? placeTitle(state.map, route) : undefined),
-    [state, route],
-  );
+  const title = useMemo(() => (base ? placeTitle(base, route) : undefined), [base, route]);
   useEffect(() => {
     document.title = title ?? 'Mapa de contratación pública · EKOU Elephants';
   }, [title]);
 
+  // The first render after a change of year still holds the previous read: it is loading.
+  const mapYear: MapYear | undefined =
+    year && base
+      ? {
+          anio: year.anio,
+          anios: year.anios,
+          status: yearLoad?.anio === year.anio ? yearLoad.status : 'loading',
+          parcial: partialYear(base.data.cut),
+          invalid: invalidYear,
+        }
+      : undefined;
+  const shown: MapPageState = base && yearMap && year ? { status: 'ready', map: yearMap } : state;
+
   return (
     <MapPage
-      state={state}
+      state={shown}
+      year={mapYear}
+      onRetryYear={() => setYearAttempt((n) => n + 1)}
       route={route}
       defaultQuery={initialQuery}
       onNavigate={navigate}

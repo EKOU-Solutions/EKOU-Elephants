@@ -146,6 +146,11 @@ def corte_vigente(corte: str, fecha_datos: date, publicado_en: datetime) -> dict
 
 
 def municipios_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict[str, Any]:
+    """Una fila por municipio con sus contratos de la ventana y de cada año (``contratosPorAnio``).
+
+    Un año sin contratos ubicados no aparece en ``contratosPorAnio``: la API lo entrega como null
+    («Sin datos»), nunca como 0.
+    """
     cursor = conn.execute(
         """
         select cod_mpio, nom_mpio, tipo, cod_dpto, iso_3166_2, nom_dpto,
@@ -158,10 +163,19 @@ def municipios_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict[st
     cortes = {row[9] for row in rows}
     if cortes != {corte}:
         raise ValueError(f"mapa_municipios_corte tiene el corte {sorted(cortes)}, no {corte}")
-    desde, hasta = rows[0][6], rows[0][7]
+    desde, hasta = int(rows[0][6]), int(rows[0][7])
+    por_anio: dict[str, dict[str, int]] = {}
+    for cod_mpio, anio, contratos in conn.execute(
+        "select cod_mpio, anio_firma, sum(contratos) from mapa_municipios "
+        "where anio_firma between ? and ? group by all order by 1, 2",
+        [desde, hasta],
+    ).fetchall():
+        if contratos:
+            por_anio.setdefault(cod_mpio, {})[str(int(anio))] = int(contratos)
     return {
         "corte": corte,
-        "ventana": {"desde": int(desde), "hasta": int(hasta)},
+        "ventana": {"desde": desde, "hasta": hasta},
+        "anios": list(range(desde, hasta + 1)),
         "municipios": [
             {
                 "codigo": cod_mpio,
@@ -173,6 +187,7 @@ def municipios_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict[st
                     "nombre": nombre_visible(nom_dpto),
                 },
                 "contratosUbicados": None if contratos is None else int(contratos),
+                "contratosPorAnio": por_anio.get(cod_mpio, {}),
             }
             for (cod_mpio, nom_mpio, tipo, cod_dpto, iso, nom_dpto, _, _, contratos, _) in rows
         ],
@@ -180,45 +195,70 @@ def municipios_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict[st
 
 
 def departamentos_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict[str, Any]:
-    """Los 33 departamentos y el total nacional, por nivel de ubicación de los contratos."""
+    """Los 33 departamentos y el total nacional, por nivel de ubicación de los contratos.
+
+    Las cifras de la raíz son de toda la ventana; ``porAnio`` trae las mismas cifras por año de
+    firma, para ``?anio=`` (extensión «Colombia by year» del contrato).
+    """
     niveles = conn.execute(
-        "select nivel, cod_dpto, contratos, ventana_desde, ventana_hasta, corte "
+        "select nivel, cod_dpto, anio_firma, contratos, ventana_desde, ventana_hasta, corte "
         "from mapa_niveles_corte"
     ).fetchall()
-    cortes = {fila[5] for fila in niveles}
+    cortes = {fila[6] for fila in niveles}
     if cortes != {corte}:
         raise ValueError(f"mapa_niveles_corte tiene el corte {sorted(cortes)}, no {corte}")
-    por_nivel: dict[tuple[str, str | None], int] = {
-        (nivel, cod_dpto): int(contratos) for nivel, cod_dpto, contratos, *_ in niveles
-    }
+    desde, hasta = int(niveles[0][4]), int(niveles[0][5])
+    anios = list(range(desde, hasta + 1))
     departamentos = conn.execute(
         "select distinct cod_dpto, iso_3166_2, nom_dpto from mapa_municipios_corte order by 1"
     ).fetchall()
 
-    def total(nivel: str) -> int:
-        return sum(n for (nv, _), n in por_nivel.items() if nv == nivel)
+    def cifras(anio: int | None) -> dict[str, Any]:
+        por_nivel: dict[tuple[str, str | None], int] = {}
+        for nivel, cod_dpto, anio_firma, contratos, *_ in niveles:
+            if anio is None or int(anio_firma) == anio:
+                clave = (nivel, cod_dpto)
+                por_nivel[clave] = por_nivel.get(clave, 0) + int(contratos)
 
-    en_municipios, solo_departamento = total("municipio"), total("departamento")
-    sin_lugar = total("sin_lugar")
+        def total(nivel: str) -> int:
+            return sum(n for (nv, _), n in por_nivel.items() if nv == nivel)
+
+        en_municipios, solo_departamento = total("municipio"), total("departamento")
+        sin_lugar = total("sin_lugar")
+        return {
+            "nacional": {
+                "contratos": en_municipios + solo_departamento + sin_lugar,
+                "contratosEnMunicipios": en_municipios,
+                "contratosSoloDepartamento": solo_departamento,
+                "contratosSinLugar": sin_lugar,
+            },
+            "departamentos": [
+                {
+                    "codigo": cod_dpto,
+                    "contratosEnMunicipios": por_nivel.get(("municipio", cod_dpto), 0),
+                    "contratosSoloDepartamento": por_nivel.get(("departamento", cod_dpto), 0),
+                }
+                for cod_dpto, _, _ in departamentos
+            ],
+        }
+
+    nombres = {cod: (iso, nombre_visible(nom)) for cod, iso, nom in departamentos}
+    ventana = cifras(None)
     return {
         "corte": corte,
-        "ventana": {"desde": int(niveles[0][3]), "hasta": int(niveles[0][4])},
-        "nacional": {
-            "contratos": en_municipios + solo_departamento + sin_lugar,
-            "contratosEnMunicipios": en_municipios,
-            "contratosSoloDepartamento": solo_departamento,
-            "contratosSinLugar": sin_lugar,
-        },
+        "ventana": {"desde": desde, "hasta": hasta},
+        "anios": anios,
+        "nacional": ventana["nacional"],
         "departamentos": [
             {
-                "codigo": cod_dpto,
-                "iso": iso,
-                "nombre": nombre_visible(nom_dpto),
-                "contratosEnMunicipios": por_nivel.get(("municipio", cod_dpto), 0),
-                "contratosSoloDepartamento": por_nivel.get(("departamento", cod_dpto), 0),
+                "codigo": d["codigo"],
+                "iso": nombres[d["codigo"]][0],
+                "nombre": nombres[d["codigo"]][1],
+                **{k: v for k, v in d.items() if k != "codigo"},
             }
-            for cod_dpto, iso, nom_dpto in departamentos
+            for d in ventana["departamentos"]
         ],
+        "porAnio": {str(anio): cifras(anio) for anio in anios},
     }
 
 
