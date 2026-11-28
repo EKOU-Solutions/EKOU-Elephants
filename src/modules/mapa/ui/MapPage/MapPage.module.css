@@ -291,3 +291,17 @@
   border-top: var(--el-rule-strong) solid var(--el-color-line-strong);
   padding-top: var(--el-space-16);
 }
+
+/* The year's figure and its loading or error state share one cell: the taller sets the height. */
+.yearSlot {
+  display: grid;
+}
+
+.yearSlot > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.yearSlotHidden {
+  visibility: hidden;
+}

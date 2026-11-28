@@ -254,3 +254,5 @@ No hay componentes nuevos. Se reutilizan SelectorAnio, KeyFigure (`unit`, v1.11.
 
 1. ~~¿Las fichas también rotulan 2026 como «hasta el 7 nov»?~~ Decidido el 2026-11-28: sí, el mismo texto en todo el mapa.
 2. ~~¿Aceptamos que los enlaces ya compartidos abran en 2025 en vez de 7.456.749?~~ Aceptado con la Aprobación 1 (2026-11-28).
+
+**Ajuste (2026-11-28, ux 3, 4 y 5 de la validación):** en carga y en error, la cifra del año anterior guarda su lugar oculta y el estado va encima, así la ficha no se encoge ni cambia el orden; el aviso de año inválido dice «El enlace pedía 2019; no tenemos datos de ese año. Mostramos 2025.» en todas las fichas; en Colombia, «Este mapa todavía no mide riesgo.» va junto a «Elige un departamento.» en texto normal, y la línea de fuente de la cifra queda solo con fuentes y fecha.

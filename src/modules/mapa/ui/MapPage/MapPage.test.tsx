@@ -240,7 +240,7 @@ describe('MapPage summary of spending', () => {
   it('a year that does not exist: warns in one line and shows the real one', () => {
     const invalid: ResumenState = { status: 'ready', datos: sanBenito, anioInvalido: '1999' };
     expect(withResumen(medellin, invalid, '1999')).toContain(
-      'El enlace pedía 1999, que no existe; mostramos 2025.',
+      'El enlace pedía 1999; no tenemos datos de ese año. Mostramos 2025.',
     );
     expect(withResumen(medellin, ready)).not.toContain('El enlace pedía');
   });

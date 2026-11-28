@@ -642,14 +642,14 @@ function YearStatus({ year, onRetry }: { year: MapYear; onRetry: () => void }) {
   return <p role="status">Cargando las cifras de {year.anio}…</p>;
 }
 
-/** «El enlace pedía 2019, que no existe; mostramos 2025.» Once, at the top of the sheet. */
+/** «El enlace pedía 2019; no tenemos datos de ese año. Mostramos 2025.» Once, at the top of the sheet. */
 function InvalidYear({ asked, shown }: { asked: string; shown: number }) {
   return (
     <div className={styles.resumenAviso}>
       <Alert
         variant="inline"
         tone="warning"
-        title={`El enlace pedía ${asked}, que no existe; mostramos ${shown}.`}
+        title={`El enlace pedía ${asked}; no tenemos datos de ese año. Mostramos ${shown}.`}
       />
     </div>
   );
@@ -773,18 +773,23 @@ function sheetText(
         summary: (
           <>
             {invalid}
-            {countsReady ? (
-              <KeyFigure
-                value={n.contratos}
-                unit="contratos"
-                context={`firmados ${sentence} en Colombia`}
-                source={placeSource}
-              />
-            ) : (
-              yearStatus
-            )}
-            <p className={`${styles.lead} ${styles.hint}`}>Elige un departamento.</p>
-            {countsReady ? null : <p className={styles.note}>{placeSource}</p>}
+            {/* While the year loads or fails, the figure of the year before keeps its place hidden:
+                the sheet neither shrinks nor reorders (spec §10, «Estados»). */}
+            <div className={styles.yearSlot}>
+              <div
+                className={countsReady ? undefined : styles.yearSlotHidden}
+                aria-hidden={countsReady ? undefined : true}
+              >
+                <KeyFigure
+                  value={n.contratos}
+                  unit="contratos"
+                  context={`firmados ${sentence} en Colombia`}
+                  source={shortSource}
+                />
+              </div>
+              {countsReady ? null : yearStatus}
+            </div>
+            <p className={`${styles.lead} ${styles.hint}`}>Elige un departamento. {RISK_NOTE}</p>
           </>
         ),
         more: 'Ver cifras, tabla y fuentes',

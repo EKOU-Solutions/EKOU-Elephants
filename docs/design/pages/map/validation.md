@@ -101,3 +101,10 @@ Extensión de la sección 10 de la especificación (boceto A, Aprobación 1 del 
 - La prueba en un celular real.
 
 **Aprobación 2 (2026-11-28):** el usuario aprobó la pantalla. Quedan pendientes los tres puntos menores (ux 3, 4 y 5) y la prueba en un celular real cuando haya un corte con años publicado.
+
+**Ajuste de los puntos menores (2026-11-28, `/ajuste`):** se corrigieron ux 3, 4 y 5.
+- **Carga y error (ux 3).** La cifra del año anterior guarda su lugar oculta y el estado va encima. La ficha ya no se encoge ni cambia el orden. Si el aviso de error es más alto que la cifra, la ficha crece.
+- **Año inválido (ux 4).** El aviso dice «no tenemos datos de ese año» en todas las fichas.
+- **Nota de riesgo (ux 5).** En Colombia, «Este mapa todavía no mide riesgo.» va junto a «Elige un departamento.» en texto normal.
+
+Verificado: `design:check --filter MapPage` da «✓ 352 renders, 0 fallas». Typecheck y lint sin errores, y las 259 pruebas del mapa pasan. Se revisaron las capturas de carga y error a 320, 390 y 1280, y del aviso a 390 en oscuro. Siguen pendientes la página generada y lo «No comprobado» de arriba.
