@@ -74,17 +74,50 @@
 }
 
 /* Collapsed table (collapsedLabel): a native <details>, closed by default. */
-.fold {
-  border-bottom: 1px solid var(--el-color-line);
-}
-
+/* The summary looks like a secondary button (v1.12.0), with a chevron that turns when open. */
 .foldSummary {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  justify-content: center;
+  gap: var(--el-space-8);
+  min-height: var(--el-control-height);
+  padding: var(--el-space-8) var(--el-space-16);
+  border: var(--el-rule) solid var(--el-color-control-border);
+  border-radius: var(--el-control-radius);
+  background: var(--el-color-surface);
+  color: var(--el-color-action);
+  font-weight: var(--el-weight-heading);
   cursor: pointer;
-  font-size: 15px;
-  font-weight: 700;
+  list-style: none;
+}
+
+.foldSummary::-webkit-details-marker {
+  display: none;
+}
+
+.foldSummary:hover {
+  background: var(--el-color-action-soft);
+}
+
+.foldIcon {
+  flex: none;
+}
+
+.foldOpen,
+.fold[open] .foldClosed {
+  display: none;
+}
+
+.fold[open] .foldOpen {
+  display: inline;
+}
+
+.fold[open] .foldIcon {
+  transform: rotate(180deg);
+}
+
+.fold[open] .foldSummary {
+  margin-bottom: var(--el-space-12);
 }
 
 .foldSummary:focus-visible {

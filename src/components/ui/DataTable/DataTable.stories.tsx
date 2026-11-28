@@ -139,7 +139,22 @@ export const Collapsed: Story = {
     docs: {
       description: {
         story:
-          '`collapsedLabel` (v1.9.0): la tabla queda cerrada tras un texto de 44 px y se abre con un toque o con Intro. Sigue en la página para teclado y lectores de pantalla; solo sale del camino visual cuando la lista es larga y no es lo primero que busca la persona.',
+          '`collapsedLabel` (v1.9.0; v1.12.0 con forma de botón secundario y flecha): la tabla queda cerrada tras un botón de 44 px y se abre con un toque o con Intro; abierta, el botón dice «Ocultar la tabla». Sigue en la página para teclado y lectores de pantalla; solo sale del camino visual cuando la lista es larga y no es lo primero que busca la persona.',
+      },
+    },
+  },
+};
+
+export const CollapsedOpen: Story = {
+  name: 'Plegable, abierta',
+  args: { ...Collapsed.args },
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector('details')?.setAttribute('open', '');
+  },
+  parameters: {
+    docs: {
+      description: {
+        story: 'v1.12.0: abierta, la flecha gira y el botón dice «Ocultar la tabla».',
       },
     },
   },

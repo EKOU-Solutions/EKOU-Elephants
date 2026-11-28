@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Icon } from '../Icon/Icon';
 import { LegendKey } from '../LegendKey/LegendKey';
 import type { Level } from '../RiskTag/RiskTag';
 import styles from './DataTable.module.css';
@@ -100,7 +101,12 @@ export function DataTable({
   if (!collapsedLabel) return table;
   return (
     <details className={styles.fold}>
-      <summary className={styles.foldSummary}>{collapsedLabel}</summary>
+      {/* Looks like a secondary button (v1.12.0): it must read as something to tap. */}
+      <summary className={styles.foldSummary}>
+        <span className={styles.foldClosed}>{collapsedLabel}</span>
+        <span className={styles.foldOpen}>Ocultar la tabla</span>
+        <Icon name="chevron-down" className={styles.foldIcon} />
+      </summary>
       {table}
     </details>
   );

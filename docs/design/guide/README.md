@@ -58,6 +58,7 @@ Qué cambió frente a la Ronda 05, y por qué:
 | 1.9.0 | 2026-11-23 | **Data table** suma `collapsedLabel`: la tabla puede quedar plegada (details nativo, cerrada por defecto, 44 px) para que la lista de departamentos o municipios de la ficha no haga ruido; sigue accesible por teclado. Sin cambios en tokens | Jouler |
 | 1.10.0 | 2026-11-24 | Desde el resumen de gasto (TASK-10), correcciones de la revisión. **`Select`** reenvía `hideLabel` y `fullWidth` a `FormField`, y `hideLabel` ya no exige `icon`: el selector de año va sin etiqueta a la vista (la etiqueta sigue siendo su nombre accesible). Sin cambios en tokens | Jouler |
 | 1.11.0 | 2026-11-28 | **Cifra clave** suma `unit` en la cantidad: lo que se cuenta va pegado a la cifra («822 contratos», 22 px en negrita) y la frase de contexto sigue debajo. La usan las fichas de municipio y de departamento del Mapa. Sin datos no se muestra | Esteban |
+| 1.12.0 | 2026-11-28 | **Tabla** plegable: el texto que la abre («Ver la tabla de municipios») parecía texto suelto; ahora tiene forma de botón secundario con una flecha que gira, y abierta dice «Ocultar la tabla». Sin cambios en tokens | Esteban |
 
 ## Archivos
 
