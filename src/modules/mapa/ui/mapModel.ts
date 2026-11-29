@@ -148,30 +148,16 @@ export interface PreparedMap {
   search: SearchEntry[];
 }
 
-/** The counts, indexed by code: they change with the year, the shapes do not. */
-function indexCounts(departamentos: DepartamentosDelCorte, municipios: MunicipiosDelCorte) {
-  const departments = new Map(departamentos.departamentos.map((d) => [d.codigo, d]));
-  const municipalities = new Map(municipios.municipios.map((m) => [m.codigo, m]));
+/** What a map needs from the cut's lists alone, without geometry: indexes and the search entries. */
+export function indexData(data: Pick<MapData, 'departments' | 'municipalities'>) {
+  const departments = new Map(data.departments.departamentos.map((d) => [d.codigo, d]));
+  const municipalities = new Map(data.municipalities.municipios.map((m) => [m.codigo, m]));
   const byDepartment = new Map<string, MunicipioDelMapa[]>();
-  for (const m of municipios.municipios) {
+  for (const m of data.municipalities.municipios) {
     const list = byDepartment.get(m.departamento.codigo) ?? [];
     list.push(m);
     byDepartment.set(m.departamento.codigo, list);
   }
-  return { departments, municipalities, byDepartment };
-}
-
-/** Projects the geometry once and indexes the data. */
-export function prepareMap(data: MapData): PreparedMap {
-  const { departments, municipalities, byDepartment } = indexCounts(
-    data.departments,
-    data.municipalities,
-  );
-  const departmentShapes = shapesOf(data.topology, 'departamentos');
-  const municipalityShapes = shapesOf(data.topology, 'municipios');
-  const mainland = unionBox(
-    [...departmentShapes.values()].filter((s) => s.code !== ARCHIPELAGO).map((s) => s.box),
-  );
   const search: SearchEntry[] = [
     ...data.departments.departamentos
       .filter((d) => d.codigo !== '11')
@@ -188,6 +174,17 @@ export function prepareMap(data: MapData): PreparedMap {
       route: { view: 'municipality', code: m.codigo } as const,
     })),
   ];
+  return { departments, municipalities, byDepartment, search };
+}
+
+/** Projects the geometry once and indexes the data. */
+export function prepareMap(data: MapData): PreparedMap {
+  const { departments, municipalities, byDepartment, search } = indexData(data);
+  const departmentShapes = shapesOf(data.topology, 'departamentos');
+  const municipalityShapes = shapesOf(data.topology, 'municipios');
+  const mainland = unionBox(
+    [...departmentShapes.values()].filter((s) => s.code !== ARCHIPELAGO).map((s) => s.box),
+  );
   const archipelago = archipelagoPanel(data.topology);
   const inset = archipelagoInset(archipelago, mainland);
   return {
@@ -217,7 +214,9 @@ export function withYearCounts(
   return {
     ...map,
     data: { ...map.data, departments: departamentos, municipalities: municipios },
-    ...indexCounts(departamentos, municipios),
+    ...indexData({ departments: departamentos, municipalities: municipios }),
+    // The names do not change with the year: keep the search built with the map.
+    search: map.search,
   };
 }
 
