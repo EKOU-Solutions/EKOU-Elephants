@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { eagerCountry } from '../lib/connection';
 import { fromPageMap, type PageMap } from '../lib/pageMap';
 import { placeTitle } from '../../../pages-site/src/lib/site';
 import {
@@ -142,8 +143,10 @@ export function MapIsland({
     const asked = parseAnio(window.location.search);
     if (asked !== undefined) setAnio(asked);
     // The page frames only its place: the rest of the map (neighbours, the islands) would stay blank
-    // until the person touches it. Read the country once the page has loaded and the browser is idle,
-    // so it never competes with the first paint; intent (below) only starts it sooner.
+    // until the person touches it. On a good connection, read the country once the page has loaded and
+    // the browser is idle, so it never competes with the first paint; with Save-Data or a slow network
+    // (~135 KB the first visit) only intent (below) reads it. Until then, the static map stays.
+    if (!eagerCountry()) return;
     let idle: number | undefined;
     const whenIdle = () => {
       const run = () => void ensure(wanted.current);
