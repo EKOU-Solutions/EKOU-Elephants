@@ -31,9 +31,9 @@ export interface MapIslandProps {
 /**
  * The map screen as an island (ADR-0004): it HYDRATES the page Astro rendered, never replaces it.
  * The first render equals the server's (`prerendered`, same data and year); after hydration the screen
- * turns interactive. The whole country (topojson ~95 KB plus the API lists) downloads only when the
- * person shows intent (pointer, wheel, keyboard or focus), navigates or asks for another year
- * (`?anio=`, spec §10).
+ * turns interactive. The whole country (topojson ~95 KB plus the API lists) downloads after the page
+ * has loaded, when the browser is idle, or sooner when the person shows intent (pointer, wheel,
+ * keyboard or focus), navigates or asks for another year (`?anio=`, spec §10).
  */
 export function MapIsland({ route: initialRoute, map: pageJson }: MapIslandProps) {
   const [page] = useState(() => fromPageMap(JSON.parse(pageJson) as PageMap));
@@ -107,11 +107,31 @@ export function MapIsland({ route: initialRoute, map: pageJson }: MapIslandProps
     return true;
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, on hydration
   useEffect(() => {
     setHydrated(true);
     // A link with `?anio=`: the static page shows the default year, the address asks for another.
     const asked = parseAnio(window.location.search);
     if (asked !== undefined) setAnio(asked);
+    // The page frames only its place: the rest of the map (neighbours, the islands) would stay blank
+    // until the person touches it. Read the country once the page has loaded and the browser is idle,
+    // so it never competes with the first paint; intent (below) only starts it sooner.
+    let idle: number | undefined;
+    const whenIdle = () => {
+      const run = () => void ensure(wanted.current);
+      idle =
+        'requestIdleCallback' in window
+          ? window.requestIdleCallback(run, { timeout: 2000 })
+          : (globalThis.setTimeout(run, 200) as unknown as number);
+    };
+    if (document.readyState === 'complete') whenIdle();
+    else window.addEventListener('load', whenIdle, { once: true });
+    return () => {
+      window.removeEventListener('load', whenIdle);
+      if (idle === undefined) return;
+      if ('cancelIdleCallback' in window) window.cancelIdleCallback(idle);
+      else globalThis.clearTimeout(idle);
+    };
   }, []);
 
   // Another year than the one on screen (a link, the selector, Back): its counts, over the whole country.
