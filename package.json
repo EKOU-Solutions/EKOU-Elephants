@@ -51,7 +51,7 @@
     "@astrojs/cloudflare": "14.4.9",
     "@astrojs/preact": "6.1.6",
     "@astrojs/react": "7.1.9",
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.9",
     "@cloudflare/vite-plugin": "^1.69.1",
     "@hono/cli": "^0.1.11",
     "@storybook/addon-a11y": "10.6.7",
