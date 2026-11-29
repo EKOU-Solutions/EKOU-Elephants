@@ -58,6 +58,7 @@ import type { ResumenState } from '../useResumen';
 import styles from './MapPage.module.css';
 import {
   arrivalState,
+  travelDetent,
   clampPanelWidth,
   crumbFocus,
   crumbsFor,
@@ -233,14 +234,7 @@ export function MapPage({
     detent: defaultDetent ?? 'half',
     auto: !defaultDetent,
   });
-  // While a new place is measured the sheet keeps its height (full comes down to half): it does not go
-  // up to half and back down to collapsed (decision 32 then decides from the half it would have).
-  const detent =
-    sheetState.key === routeKey
-      ? sheetState.detent
-      : sheetState.detent === 'full'
-        ? 'half'
-        : sheetState.detent;
+  const detent = sheetState.key === routeKey ? sheetState.detent : travelDetent(sheetState);
   const setDetent = (next: Detent) => setSheetState({ key: routeKey, detent: next, auto: false });
   // The years are the same for every place: the selector keeps them while a new year is loading.
   const [summaryYears, setSummaryYears] = useState<number[]>([]);
@@ -257,17 +251,22 @@ export function MapPage({
 
   // Decision 32, on arrival: once the sheet has measured the new place, before paint. Here and not in
   // the sheet's callback, which runs before the page's own ref is attached.
+  // The sheet's frame while the summary was loading: the first one measured after it counts.
+  const loadingFrame = useRef<SheetFrame | undefined>(undefined);
   useLayoutEffect(() => {
     const page = pageRef.current;
     if (!page) return;
+    if (resumen?.status === 'loading') loadingFrame.current = sheet;
     const box = {
       width: page.clientWidth,
       height: page.clientHeight,
       roomAbove,
       country: route.view === 'country',
+      // The summary grows the header: measured before it is drawn, half would look like it fits.
+      settled: resumen?.status !== 'loading' && sheet !== loadingFrame.current,
     };
     setSheetState((s) => arrivalState(s, sheet, routeKey, box));
-  }, [sheet, routeKey, roomAbove, route.view]);
+  }, [sheet, routeKey, roomAbove, route.view, resumen?.status]);
 
   // Measured only while the crumbs show: hidden, they have no box, and the last room still holds.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new sheet frame or place re-measures

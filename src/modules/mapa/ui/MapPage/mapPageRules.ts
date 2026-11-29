@@ -92,8 +92,7 @@ export function arrivalDetent(
   const free = freeRect({
     width,
     height,
-    // The half height even while collapsed: the place never goes up to half only to come back down.
-    sheetHeight: frame.halfHeight ?? frame.height,
+    sheetHeight: frame.height,
     isPanel: false,
     corner: false,
     roomAbove,
@@ -109,20 +108,43 @@ export interface SheetState {
 }
 
 /**
+ * Decision 42: the height a new place starts at, before it is measured. The sheet keeps its height (a
+ * full sheet comes down to half; the first visit, half) and never goes up before measuring: from
+ * Colombia `arrivalState` raises it to half once, only if half leaves the map its room (decision 32).
+ * Going up and coming straight back down, with the map chasing it, was the bounce.
+ */
+export function travelDetent(previous: SheetState): Detent {
+  if (previous.key === '' || previous.detent === 'full') return 'half';
+  return previous.detent;
+}
+
+/** The route key of Colombia, the place a sheet comes from when it may go up on its own. */
+const COUNTRY_KEY = '/mapa';
+
+/**
  * Decision 32 on arrival at the place `key`: the sheet state once the sheet has measured it. A frame of
- * the previous place (it still arrives first) changes nothing; a new place is decided from the half
- * height it would have, even while collapsed, so the sheet moves once at most; a height the person
- * chose is kept.
+ * the previous place (it still arrives first) or a collapsed one changes nothing, so the sheet never
+ * bounces through collapsed; a height the person chose is kept.
  */
 export function arrivalState(
   state: SheetState,
   frame: SheetFrame | undefined,
   key: string,
-  page: { width: number; height: number; roomAbove: boolean; country?: boolean },
+  page: { width: number; height: number; roomAbove: boolean; country?: boolean; settled?: boolean },
 ): SheetState {
   if (!frame || frame.contentKey !== key) return state;
-  // Collapsed on the same place: the person's or decision 32's own; only a new place is decided again.
-  if (frame.shown === 'peek' && state.key === key) return state;
+  if (frame.shown === 'peek') {
+    // Collapsed: decided once, on the new place's first frame, never again while it stays collapsed.
+    // From Colombia it goes up only if half leaves the map its room (decision 42); else it stays.
+    if (state.key === key) return state;
+    const half = { ...frame, shown: 'half' as const, height: frame.halfHeight ?? 0 };
+    const rise = state.key === COUNTRY_KEY && frame.halfHeight !== undefined;
+    if (rise && page.settled === false) return state; // waits, collapsed, for its summary
+    const detent = rise
+      ? arrivalDetent(half, page.width, page.height, page.roomAbove, page.country)
+      : 'peek';
+    return { key, detent, auto: true };
+  }
   const detent = arrivalDetent(frame, page.width, page.height, page.roomAbove, page.country);
   if (state.key === key && (!state.auto || state.detent === detent)) return state;
   return { key, detent, auto: true };
