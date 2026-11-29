@@ -7,7 +7,8 @@
 //   (Hono) en Workers distintos. Ver «Arquitectura web + API» más abajo y docs/ci-cd.md.
 //
 // preview:    PREVIEW_NAME (pr-123), DATABASE_URL; MIGRAR=true exige DATABASE_URL_UNPOOLED.
-//             DATOS_SERVICIO (opcional): Worker de datos del PR (casilla «Datos propios»).
+//             DATOS_SERVICIO (opcional): Worker de datos del PR (casilla «Datos propios»). Con la web y
+//             la API separadas, la web también se genera con esos datos si la API es la del PR.
 // produccion: DATABASE_URL y DATABASE_URL_UNPOOLED de la rama `production` de Neon; siempre migra.
 // Ambos:      CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID.
 //             DATOS_CORTE_ENABLED=true activa el binding DATOS al Worker del corte y verifica que
@@ -27,8 +28,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { descargar } from './datos.mjs';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { copiarDatos, descargar } from './datos.mjs';
 import { STORYBOOK_PATH, WORKER_API, WORKER_DATOS, WORKER_WEB } from './preview/control.mjs';
 
 const WRANGLER = 'node_modules/wrangler/bin/wrangler.js';
@@ -342,21 +344,71 @@ function entornoBuild(env, extra) {
 }
 
 /**
- * Baja el corte vigente del Release (los JSON que lee la web al generarse) y genera la web.
- * Las páginas del mapa salen de ese corte; la API lee el Worker de datos que le toque.
+ * Abre el Worker de datos `servicio` desde este proceso, con un binding remoto de Wrangler: el Worker
+ * de datos de un PR no tiene URL pública, así que solo se llega a él por un binding. Usa el Wrangler
+ * del código desplegado (`raiz`) y las credenciales de Cloudflare del entorno.
  */
-export function construirWeb(
+export async function abrirWorkerDatos(servicio, raiz = process.cwd()) {
+  const wrangler = createRequire(join(raiz, 'package.json')).resolve('wrangler');
+  const { getPlatformProxy } = await import(pathToFileURL(wrangler).href);
+  const carpeta = mkdtempSync(join(tmpdir(), 'elephants-lector-'));
+  const configPath = join(carpeta, 'wrangler.json');
+  writeFileSync(
+    configPath,
+    JSON.stringify({
+      name: `${WORKER_DATOS}-lector`,
+      compatibility_date: '2026-11-01',
+      services: [{ binding: 'DATOS', service: servicio, remote: true }],
+    }),
+  );
+  try {
+    const { env, dispose } = await getPlatformProxy({ configPath, persist: false });
+    return {
+      leer: (ruta) => env.DATOS.fetch(`https://datos/${ruta}`),
+      cerrar: async () => {
+        await dispose();
+        rmSync(carpeta, { recursive: true, force: true });
+      },
+    };
+  } catch (error) {
+    rmSync(carpeta, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+/** Copia a `carpeta` los datos del Worker `servicio` (los «Datos propios» de un PR). */
+export async function copiarDatosPropios({ servicio, carpeta, raiz }, abrir = abrirWorkerDatos) {
+  const worker = await abrir(servicio, raiz);
+  try {
+    const copia = await copiarDatos(worker.leer, carpeta);
+    console.log(
+      `La web se genera con ${servicio}: corte ${copia.corte}, ${copia.archivos} archivos y ${copia.resumenes} resúmenes.`,
+    );
+  } finally {
+    await worker.cerrar();
+  }
+}
+
+/**
+ * Baja los JSON que lee la web al generarse y genera la web. Por defecto, el corte vigente del
+ * Release; con `datos` (el Worker de datos propios de un PR), los de ese Worker, para que las páginas
+ * generadas muestren lo mismo que su API. La API lee el Worker de datos que le toque.
+ */
+export async function construirWeb(
   env,
-  { sitio, version, raiz = process.cwd() },
+  { sitio, version, raiz = process.cwd(), datos },
   run = execFileSync,
   bajar = descargar,
+  copiar = copiarDatosPropios,
 ) {
   const carpeta = mkdtempSync(join(tmpdir(), 'elephants-corte-'));
   try {
     const publicacion = join(carpeta, 'publicacion');
-    bajar({ carpeta: publicacion, forzar: true }, (comando, args, opciones) =>
-      run(comando, args, { env, ...opciones }),
-    );
+    if (datos) await copiar({ servicio: datos, carpeta: publicacion, raiz });
+    else
+      bajar({ carpeta: publicacion, forzar: true }, (comando, args, opciones) =>
+        run(comando, args, { env, ...opciones }),
+      );
     try {
       run('npm', ['run', 'build:web'], {
         env: entornoBuild(env, {
@@ -480,8 +532,12 @@ async function desplegarPreviewWebApi({
   }
   const sub = await subdominio(env, request);
   let apiUrl;
+  // Los datos propios del PR, si su API los lee: la web se genera con ellos (si no, con el Release).
+  let datosPropios;
   if (destino === 'propia') {
-    const config = configurarApi('preview', await datosDelPreview(env, existe), raiz);
+    const servicio = await datosDelPreview(env, existe);
+    if (env.DATOS_SERVICIO && servicio === env.DATOS_SERVICIO) datosPropios = servicio;
+    const config = configurarApi('preview', servicio, raiz);
     if (migra) migrar(env, run);
     const salida = conSecretos(env, (archivo) => {
       const args = [WRANGLER, 'preview', '--name', env.PREVIEW_NAME, '--config', config];
@@ -508,12 +564,13 @@ async function desplegarPreviewWebApi({
   }
 
   const esperada = urlPreview(env.PREVIEW_NAME, WORKER_WEB, sub);
-  build(
+  await build(
     env,
     {
       sitio: esperada.replace(/\/$/, ''),
       version: (env.SHA ?? '').slice(0, 7) || env.PREVIEW_NAME,
       raiz,
+      datos: datosPropios,
     },
     run,
   );
@@ -588,7 +645,11 @@ async function desplegarProduccionWebApi({
   });
   await verifyApi(urlProduccion(WORKER_API, sub));
   const sitio = env.EKOU_SITIO_URL?.trim() || urlProduccion(WORKER_WEB, sub).replace(/\/$/, '');
-  build(env, { sitio, version: (env.GITHUB_SHA ?? '').slice(0, 7) || 'produccion', raiz }, run);
+  await build(
+    env,
+    { sitio, version: (env.GITHUB_SHA ?? '').slice(0, 7) || 'produccion', raiz },
+    run,
+  );
   try {
     run(process.execPath, [WRANGLER, 'deploy', '--config', join(raiz, CONFIG_WEB_BUILD)], {
       env,
