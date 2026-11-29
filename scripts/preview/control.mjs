@@ -215,7 +215,7 @@ export function renderizarComentario({
     casilla(
       opciones.datosPropios,
       CASILLAS.datosPropios,
-      `**Datos propios.** El preview lee \`${WORKER_DATOS}-pr-${pr}\` en lugar de los datos de producción. Antes, súbelos desde tu máquina: \`npm run datos:descargar\`, edita los JSON y \`npm run datos:preview -- ${pr}\`.`,
+      `**Datos propios.** El preview lee \`${WORKER_DATOS}-pr-${pr}\` en lugar de los datos de producción; con la API de este PR, la web también se genera con ellos. Antes, súbelos desde tu máquina: \`npm run datos:descargar\`, edita los JSON y \`npm run datos:preview -- ${pr}\`.`,
     ),
     lineaApi({ pr, elegida: apiElegida, manual: apiManual, cambiosApi }),
     '',
