@@ -75,3 +75,22 @@ None. The contract carries territories and counts only; no natural persons.
 6. **Bogotá is a department with one municipality.** Drilling down shows one shape.
 7. **The archipelago needs an inset**; drawn to scale it pushes the mainland into a corner.
 8. **Hatch appears only at the municipal level.** No department is `null`.
+
+## Colombia by year (2026-11-28, for the year selector)
+
+Query: local `pipeline/data/ekou.duckdb` (cut 2026-11, built 2026-11-22), table `contratos` with the filters of `mapa_niveles_corte`, plus gold `resumen_departamento` and `mapa_municipios`.
+
+| Year | Total | In municipalities | Only department | Without place | Municipalities with ≥ 1 contract |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2021 | 1,465,435 | 1,335,429 | 112,931 | 17,075 | 1,109 |
+| 2022 | 1,281,482 | 1,160,553 | 107,087 | 13,842 | 1,111 |
+| 2023 | 1,150,859 | 1,039,669 | 101,231 | 9,959 | 1,111 |
+| 2024 | 1,155,970 | 1,054,373 | 93,896 | 7,701 | 1,113 |
+| 2025 | 1,268,376 | 1,155,999 | 105,933 | 6,444 | 1,113 |
+| 2026 (to 7 nov) | 1,134,627 | 1,025,144 | 105,199 | 4,284 | 1,112 |
+
+- The six years add up to **7,456,749**, the window's national total: the yearly figures and today's map agree.
+- Every department has contracts every year: smallest 1,908 (2023), largest 251,151 (2025, Bogotá).
+- **Surprise:** 2026 is a partial year (to 7 nov). Next to 2025 it looks like a drop; the UI must say «hasta el 7 nov 2026».
+- **Surprise:** «without place» falls from 17,075 (2021) to 4,284 (2026): location quality improves with time. A year-to-year comparison would partly measure that.
+- Department and municipality sheets already change with the year, but their municipality table («Contratos por municipio en Antioquia, 2021 – 7 nov 2026») still shows the window. Open question for step 2.

@@ -43,6 +43,7 @@ export function StaticFullscreenMap({
   const { phone, panel } = freeInsets(
     inset.placement === 'corner',
     labels.some((l) => l.anchor === 'above'),
+    department !== undefined,
   );
   const style = vars({
     wv,

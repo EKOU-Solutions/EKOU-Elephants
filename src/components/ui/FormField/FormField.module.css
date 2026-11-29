@@ -53,6 +53,12 @@
   width: 100%;
 }
 
+/* One-line controls share one height: the text's line height grew the input to 46 px and left a
+   select beside it at 44 (the map's search and year). A textarea keeps growing with its rows. */
+.control:is(input, select) {
+  height: var(--el-control-height);
+}
+
 /* The browser default placeholder is 3.8:1 in dark; muted text passes 4.5:1 (guide v1.3.0). */
 .control::placeholder {
   color: var(--el-color-text-muted);

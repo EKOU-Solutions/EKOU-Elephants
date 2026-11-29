@@ -246,3 +246,37 @@ Other real values for the mockups: Bogotá, D.C. 1,190,373; Arauca 3,967; San An
 2. **The 16 municipalities with no located contract.** They include **Arauca (a department capital), Sucre and Nariño**, all named like their department. This points to a gap in the pipeline's name matching, not to a real absence. Proposal: keep `null` ("Sin datos") in the contract, and fix the matching in TASK-16 (#23) or before the TASK-09 data export if the team prefers.
 3. **Does TASK-09 colour the map?** Colour roles are reserved for risk, and risk is TASK-13/14. Proposal: **neutral fill** in TASK-09, with "Sin datos" hatch only where `contratosUbicados` is `null`. Showing the count by colour would bring back the amount-based map that Round 01 superseded.
 4. **Name casing.** DIVIPOLA writes names in upper case ("MEDELLÍN"). Proposal: the pipeline converts them to display case ("Medellín") with exceptions for connectives ("de", "del", "la") and for official names ("Bogotá, D.C."), and a test covers the stressed cases.
+
+## Extension: Colombia by year (step 0, 2026-11-28, **approved 2026-11-28** by the user)
+
+Asked on 2026-11-28 (PR #69): the Colombia view needs the year selector next to the search, as the department and municipality sheets have (commit `7a52d03`). **This contract has no yearly figures for the country**: endpoints 3 and 3b give the whole window (2021 – cut) only. Checked against `feature/TASK-10-catalogo-datos-gov-co` @ `7a52d03`.
+
+### Missing
+
+- [ ] National totals per signing year (`nacional` with its three levels) for a chosen `anio`.
+- [ ] Each department's `contratosEnMunicipios` and `contratosSoloDepartamento` per signing year.
+- [ ] Each municipality's `contratosUbicados` per signing year: the «Sin datos» hatch changes with the year (13 municipalities without a located contract in 2021, 9 in 2024 and 2025).
+- [ ] The list of years (`anios`) and the default year, consistent with `/resumen` (`anios` 2021 … cut year).
+
+### Contract (approved 2026-11-28)
+
+Same endpoints, an optional parameter; without it nothing changes (the window, as today).
+
+```ts
+// GET /api/mapa/departamentos?anio=2025   and   GET /api/mapa/municipios?anio=2025
+interface DepartamentosDelCorte {
+  corte: string;
+  ventana: { desde: number; hasta: number };
+  anio?: number;          // present only when asked: the counts are for this signing year
+  anios: number[];        // 2021 … cut year, ascending; the same list as /resumen
+  nacional: { contratos: number; contratosEnMunicipios: number; contratosSoloDepartamento: number; contratosSinLugar: number };
+  departamentos: DepartamentoDelMapa[];   // unchanged shape, counts for `anio`
+}
+// MunicipiosDelCorte: same `anio?` and `anios`; `contratosUbicados` for `anio` (null = none located that year).
+```
+
+- `anio` not in `anios` → 400 `{ "error": "anio_invalido", "anios": [...] }`, as `/resumen`.
+- Origin: `contratos` by `anio_firma` with the filters of `mapa_niveles_corte` (calculated; rule owner: the map's S08 location rule). Needs a gold model by year (`mapa_niveles_corte` grouped also by `anio_firma`); municipalities already have `anio_firma` in gold `mapa_municipios`.
+- ~~Worker de datos keys: `datos/<corte>/mapa/departamentos-<anio>.json`, `datos/<corte>/mapa/municipios-<anio>.json` (6 years × 2 files).~~ **Storage deviation (2026-11-28, build step):** the years go inside the two files the cut already has, so `scripts/cut.mjs`, `cut-verify.mjs` and the static site do not change. `departamentos.json` gains `anios` and `porAnio: { "<anio>": { nacional, departamentos: [{ codigo, contratosEnMunicipios, contratosSoloDepartamento }] } }`; `municipios.json` gains `anios` and, per municipality, `contratosPorAnio: { "<anio>": n }` (a year without contracts is absent, never 0). The API projects one year from them; the response shape above does not change. A cut published before this extension has no `anios`: without `?anio=` the API answers the window as before, with `?anio=` it answers 503.
+- Phase: MVP (TASK-10).
+- Real example (2025): `nacional` = 1,268,376 = 1,155,999 in municipalities + 105,933 only in a department + 6,444 without place.

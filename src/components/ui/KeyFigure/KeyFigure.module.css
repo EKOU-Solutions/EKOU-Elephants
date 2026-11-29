@@ -1,7 +1,6 @@
 .figure {
   border-top: var(--el-rule-strong) solid var(--el-color-line-strong);
   padding-top: 12px;
-  max-width: 340px;
 }
 
 .label {
@@ -21,6 +20,13 @@
 .unit {
   font-size: 26px;
   margin-left: 2px;
+}
+
+/* What a count counts, right after the figure (v1.11.0): read at a glance, smaller than the number. */
+.countUnit {
+  font-size: var(--el-size-section);
+  font-weight: var(--el-weight-heading);
+  letter-spacing: 0;
 }
 
 .context {

@@ -72,11 +72,14 @@
   display: none;
 }
 
-/* Phone: the full sheet covers the search field too (decision 38), as in map apps. Only the sheet takes
-   taps; the rest goes to the map. */
+/* Phone: the full sheet covers the search row too, as a place's detail page in map apps (decision 43,
+   back to 38). Only the sheet takes taps; the rest goes to the map. */
 .sheetArea {
   position: absolute;
   inset: 0;
+  /* Over the crumbs (same layer, later in the page): a tall half sheet on a short phone covers them
+     instead of showing them on top of its header. The search row (2) stays above. */
+  z-index: 1;
   pointer-events: none;
 }
 
@@ -100,6 +103,11 @@
 
 .lead {
   color: var(--el-color-text-muted);
+}
+
+/* The next step, apart from the key figure's source. */
+.hint {
+  margin-top: var(--el-space-12);
 }
 
 .lead strong {
@@ -182,6 +190,11 @@
 
 /* ---- desktop (decision 22, BottomSheet's 1024 px): the sheet is the panel on the right, the search above it ---- */
 @container page (min-width: 1024px) {
+  /* The place's name is the first thing to read in the panel. */
+  .title {
+    font-size: var(--el-size-title);
+  }
+
   .search {
     top: 0;
     left: auto;
@@ -244,4 +257,54 @@
   .prerendered .actions:has(> [data-height-button]:only-child) {
     display: none;
   }
+}
+
+.resumen,
+.resumenAviso {
+  margin-top: var(--el-space-16);
+}
+
+/* Search and year share one row (the year filters the whole sheet): the field takes the rest. */
+.searchRow {
+  display: flex;
+  gap: var(--el-space-8);
+}
+
+/* One row always (the crumbs and the camera sit under it, camera.ts): the search gives way to the
+   year, down to its icon and a few letters; its placeholder may be cut, the year never (spec §10). */
+.searchField {
+  flex: 1 1 0;
+  min-width: calc(var(--el-control-height) * 2);
+}
+
+/* As wide as the chosen year, whole: «2026 (hasta el 7 nov)». */
+.searchYear {
+  flex: 0 1 auto;
+  min-width: calc(var(--el-control-height) * 2.5);
+}
+
+.searchYear select {
+  field-sizing: content;
+}
+
+/* Year selector, then its figure: a strong rule keeps the figure from mixing with the filter. */
+.resumen {
+  display: grid;
+  gap: var(--el-space-16);
+  border-top: var(--el-rule-strong) solid var(--el-color-line-strong);
+  padding-top: var(--el-space-16);
+}
+
+/* The year's figure and its loading or error state share one cell: the taller sets the height. */
+.yearSlot {
+  display: grid;
+}
+
+.yearSlot > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.yearSlotHidden {
+  visibility: hidden;
 }
