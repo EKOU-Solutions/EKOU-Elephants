@@ -50,12 +50,17 @@ export interface FreeAreaInput {
 }
 
 /**
- * The free area's left margin. On the phone, without the corner inset, it matches the zoom buttons'
- * column on the right so the framed place sits centred on the screen, not pushed left.
+ * The free area's left margin. Without the corner inset, it matches the zoom buttons' column on the
+ * right so the framed place sits centred in what the person sees, not pushed left (phone and panel).
  */
-function leftMargin(corner: boolean, isPanel: boolean): number {
-  if (corner) return CORNER_COLUMN;
-  return isPanel ? EDGE : ZOOM_COLUMN;
+function leftMargin(corner: boolean): number {
+  return corner ? CORNER_COLUMN : ZOOM_COLUMN;
+}
+
+/** The free area's top: on the desktop, without crumbs, nothing covers it (it mirrors the bottom). */
+function topMargin(isPanel: boolean, crumbs: boolean): number {
+  if (isPanel) return crumbs ? PANEL_TOP : EDGE;
+  return crumbs ? PHONE_TOP : SEARCH_TOP;
 }
 
 /** The free area over the sheet, below the search and the crumbs, left of the zoom buttons. */
@@ -69,9 +74,8 @@ export function freeRect({
   panelWidth = PANEL_WIDTH,
   crumbs = true,
 }: FreeAreaInput): Rect {
-  const left = leftMargin(corner, isPanel);
-  const top =
-    (isPanel ? PANEL_TOP : crumbs ? PHONE_TOP : SEARCH_TOP) + (roomAbove ? LABEL_ROOM : 0);
+  const left = leftMargin(corner);
+  const top = topMargin(isPanel, crumbs) + (roomAbove ? LABEL_ROOM : 0);
   if (isPanel) {
     return { x: left, y: top, w: width - panelWidth - ZOOM_COLUMN - left, h: height - top - EDGE };
   }
@@ -94,20 +98,22 @@ export interface FreeInsets {
 export function freeInsets(
   corner: boolean,
   roomAbove: boolean,
+  crumbs = true,
 ): Record<'phone' | 'panel', FreeInsets> {
-  const left = leftMargin(corner, false);
+  const left = leftMargin(corner);
   const above = roomAbove ? LABEL_ROOM : 0;
   return {
     phone: {
-      top: PHONE_TOP + above,
+      // As `freeRect`: Colombia has no crumbs row, so its free area starts under the search (decision 39).
+      top: topMargin(false, crumbs) + above,
       left,
       right: ZOOM_COLUMN,
       bottom: SHEET_GAP,
       minHeight: MIN_HEIGHT,
     },
     panel: {
-      top: PANEL_TOP + above,
-      left: leftMargin(corner, true),
+      top: topMargin(true, crumbs) + above,
+      left,
       right: PANEL_WIDTH + ZOOM_COLUMN,
       bottom: EDGE,
       minHeight: 0,

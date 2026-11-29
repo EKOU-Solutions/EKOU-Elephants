@@ -63,3 +63,48 @@ Pantalla `Módulos/Mapa/MapPage` en Storybook (React, muestra de `sample/`, cort
 **Corregido durante la validación:** «+» alejaba en municipios pequeños; estilos de la página sobre otros componentes (ahora son opciones de `FormField`/`Input`, `Button`, `DataTable` y `SearchResults`); encabezado fijo en la tabla; pie de tablas con la fuente; «del Archipiélago»; buscador alineado con la ficha a 768 px; zoom oculto con los resultados abiertos; anuncios dobles; código de la animación anterior retirado (`mapZoom.ts`). Decisiones nuevas del usuario: 30 (buscador con lupa), 31 (Bogotá sin tabla), 32 (ficha recogida si no hay espacio).
 
 **No comprobado:** lector de pantalla real, gestos reales con el dedo y zoom real al 200 %; preview del PR con datos reales. **Prueba en celular real (2026-11-17):** Esteban Jimenez la probó en su celular por la red local (`npm run dev -- --host`, API real) y la aprobó: «esta re melo». **Pendiente:** la prueba de 10 segundos con alguien que no conozca el producto y en un teléfono pequeño.
+
+## Colombia por año: validación (paso 5, 2026-11-28)
+
+Extensión de la sección 10 de la especificación (boceto A, Aprobación 1 del 2026-11-28): un solo año para todo el mapa, con el selector junto al buscador también en Colombia. Pantalla `Módulos/Mapa/MapPage`, historias `ColombiaAnio*`, `DepartamentoAnio*`, `MunicipioAnio*` y `FocusAfterYearCountry`, con la muestra regenerada del corte 2026-11 (datos al 7 nov 2026). Revisores: `elephant-ux` y `elephant-tester`, en paralelo y sin haber construido la pantalla.
+
+| Comprobación | Resultado |
+| --- | --- |
+| `npm run design:check` (completo) | «✓ 1328 renders, 0 fallas, 385 avisos «incompleto» de axe (revisión manual).» |
+| `npm run design:check -- --filter MapPage` | «✓ 328 renders, 0 fallas, 222 avisos «incompleto»» después de las correcciones |
+| Typecheck, lint, formato | Sin errores |
+| Pruebas | `vitest src/modules/mapa src/server`: 259 pasan. `npm test`: las 3 fallas de `scripts/despliegue*.test.mjs`, archivos que no se tocaron. Pipeline (`pytest`): 82 pasan |
+| Contrato | `?anio=` en departamentos y municipios; 400 `anio_invalido` fuera de `anios`; 503 si el corte no trae años; un año sin contratos es `null` («Sin datos»), nunca 0. Desvío de almacenamiento anotado en `contract.md` |
+| Cifras | 2025: 1.268.376 = 1.155.999 + 105.933 + 6.444 (prueba en `mapModel.test.ts`) |
+| Peso (`npm run build`) | JS 307 KB (97,6 KB gz), CSS 37,6 KB (7,2 KB gz). No se comparó con `main` |
+
+**Corregido durante la validación:**
+- **Selector de año (ux 1).** El selector cerrado de 2026 se cortaba («2026 (h»). Ahora toma el ancho del año elegido (`field-sizing: content`) y el buscador se encoge, siempre en una sola fila, porque las migas y la cámara están a alturas fijas. A 320 px el buscador queda en «Bus…».
+- **Lugar del selector (ux 2).** En la ficha completa del celular, el selector de Colombia va bajo el título; antes iba en 7.º lugar.
+- **Lector de pantalla (tester 1).** Colombia anuncia «Mostrando 2024», o el error, al cambiar de año.
+- **Carga del año (tester 2 y 4).** La carga sale a `watchYear`, con 4 pruebas. Una respuesta cancelada ya no cambia la trama.
+- **Historias (tester 3).** Nuevas: carga, error y año inválido en las fichas.
+- **Código anterior (tester 5).** El `replaceState` anterior queda limitado a los cortes sin años.
+
+**Puntos menores para la Aprobación 2, sin cambiar:**
+- **Ficha en carga y en error (ux 3).** Cambia el orden de los textos y la ficha se encoge, aunque la especificación dice que su altura no se mueve.
+- **Aviso de año inválido (ux 4).** El texto dice «que no existe»; la propuesta es «no tenemos datos de ese año». Cambiaría en todas las fichas a la vez.
+- **«Este mapa todavía no mide riesgo» (ux 5).** Va en letra pequeña junto a las fuentes. Es pregunta para el equipo.
+- **Página generada.** La página generada de Colombia muestra la cifra de toda la ventana hasta que la app carga el año. Es el riesgo aceptado del plan.
+
+**No comprobado:**
+- `field-sizing` en Safari de iPhone. Sin él, el selector toma el ancho de su opción más larga.
+- Sin entorno de DOM en `vitest`, no hay pruebas del arreglo del año inválido en la dirección ni del botón Atrás.
+- Los avisos «incompleto» de axe, uno por uno.
+- Un lector de pantalla real y el zoom al 200 %.
+- El preview con datos reales: el corte publicado no trae los años; hay que exportar y publicar uno nuevo.
+- La prueba en un celular real.
+
+**Aprobación 2 (2026-11-28):** el usuario aprobó la pantalla. Quedan pendientes los tres puntos menores (ux 3, 4 y 5) y la prueba en un celular real cuando haya un corte con años publicado.
+
+**Ajuste de los puntos menores (2026-11-28, `/ajuste`):** se corrigieron ux 3, 4 y 5.
+- **Carga y error (ux 3).** La cifra del año anterior guarda su lugar oculta y el estado va encima. La ficha ya no se encoge ni cambia el orden. Si el aviso de error es más alto que la cifra, la ficha crece.
+- **Año inválido (ux 4).** El aviso dice «no tenemos datos de ese año» en todas las fichas.
+- **Nota de riesgo (ux 5).** En Colombia, «Este mapa todavía no mide riesgo.» va junto a «Elige un departamento.» en texto normal.
+
+Verificado: `design:check --filter MapPage` da «✓ 352 renders, 0 fallas». Typecheck y lint sin errores, y las 259 pruebas del mapa pasan. Se revisaron las capturas de carga y error a 320, 390 y 1280, y del aviso a 390 en oscuro. Siguen pendientes la página generada y lo «No comprobado» de arriba.

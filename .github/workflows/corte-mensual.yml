@@ -54,7 +54,7 @@ jobs:
       # Runner estándar: 4 CPU, 16 GB de RAM. Lo que no cabe en memoria va a disco temporal.
       EKOU_DUCKDB_MEMORY: 10GB
       EKOU_DUCKDB_TEMP: 20GiB
-      FUENTES: secop_contratos secop_procesos secop_ubicaciones secop_i divipola
+      FUENTES: secop_contratos secop_procesos secop_ubicaciones secop_i divipola cuipo_gastos cuipo_ingresos
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: corte a procesar
@@ -95,7 +95,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
           cache-dependency-glob: pipeline/uv.lock
@@ -283,7 +283,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -304,8 +304,14 @@ jobs:
           for corte in $CORTES; do
             # Todos los JSON del Release con su nombre, menos el diagnóstico de la extracción:
             # el Worker es un espejo de los Releases (también los del mapa, de export-mapa).
-            gh release download "corte-$corte" --dir "$raiz/datos/$corte" --pattern '*.json'
+            gh release download "corte-$corte" --dir "$raiz/datos/$corte" --pattern '*.json' --pattern resumen.tar.gz
             rm -f "$raiz/datos/$corte/reporte-extraccion.json"
+            # Los resúmenes por territorio viajan en un solo paquete (un Release admite 1.000
+            # archivos): se extraen a resumen/ y resumen-departamento/. Un corte anterior no lo trae.
+            if [[ -f "$raiz/datos/$corte/resumen.tar.gz" ]]; then
+              tar -xzf "$raiz/datos/$corte/resumen.tar.gz" -C "$raiz/datos/$corte"
+              rm -f "$raiz/datos/$corte/resumen.tar.gz"
+            fi
           done
           # El puntero sale de la misma función que `npm run datos:descargar` (scripts/datos.mjs).
           RAIZ="$raiz" node --input-type=module -e '

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es-CO" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa · Colombia por año · Bocetos</title>
+<link rel="stylesheet" href="../../guide/tokens.css">
+<style>
+/* Low-fidelity sketches: greyscale, tokens only, real figures from data.md (cut 2026-11). */
+body{margin:0;padding:var(--el-space-24);font:var(--el-size-body)/var(--el-line-body) var(--el-font-ui);color:var(--el-color-text);background:var(--el-color-surface-subtle);font-variant-numeric:var(--el-numbers)}
+h1{font-size:var(--el-size-title);line-height:var(--el-line-heading);margin:0 0 var(--el-space-8)}
+h2{font-size:var(--el-size-section);margin:0}
+h3{font-size:var(--el-size-small);margin:var(--el-space-16) 0 var(--el-space-4)}
+p,ol,ul{margin:0}.intro{max-width:70ch}.intro li{margin-top:var(--el-space-4)}
+.option{margin-top:var(--el-space-48);padding-top:var(--el-space-24);border-top:var(--el-rule-strong) solid var(--el-color-line-strong)}
+.rec{font-size:var(--el-size-small);border:var(--el-rule-strong) solid var(--el-color-line-strong);padding:0 var(--el-space-8);margin-left:var(--el-space-8)}
+.row{display:flex;gap:var(--el-space-24);align-items:flex-start;margin-top:var(--el-space-16)}
+.notes{flex:1;min-width:0;font-size:var(--el-size-small)}.notes h3:first-child{margin-top:0}.notes ol,.notes ul{padding-left:var(--el-space-16)}
+.phone{width:390px;flex:none;background:var(--el-color-surface);border:var(--el-rule) solid var(--el-color-control-border)}
+.mapbox{height:220px;background:var(--el-color-surface-subtle);border-bottom:var(--el-rule) solid var(--el-color-line);display:grid;place-items:center;color:var(--el-color-text-muted);font-size:var(--el-size-small)}
+.sheet{padding:var(--el-space-16)}
+.ctl{display:flex;gap:var(--el-space-8)}
+.box{border:var(--el-rule) solid var(--el-color-control-border);border-radius:var(--el-control-radius);min-height:var(--el-control-height);display:flex;align-items:center;padding:0 var(--el-space-12);font-size:var(--el-size-small);color:var(--el-color-text-muted)}
+.box.grow{flex:1}.box.year{width:110px;justify-content:space-between;color:var(--el-color-text)}
+.eyebrow{font-size:var(--el-size-small);color:var(--el-color-text-muted);margin-top:var(--el-space-16)}
+.big{font-size:var(--el-size-title);font-weight:var(--el-weight-heading);line-height:var(--el-line-heading)}
+.big span{font-size:var(--el-size-section)}
+.muted{font-size:var(--el-size-small);color:var(--el-color-text-muted)}
+.split{margin-top:var(--el-space-16);border-top:var(--el-rule-strong) solid var(--el-color-line-strong);padding-top:var(--el-space-8)}
+.split div{display:flex;justify-content:space-between;padding:var(--el-space-4) 0;border-bottom:var(--el-rule) solid var(--el-color-line);font-size:var(--el-size-small)}
+.split b{font-variant-numeric:tabular-nums}
+.bars{display:flex;gap:var(--el-space-8);align-items:flex-end;height:120px;margin-top:var(--el-space-16)}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:var(--el-size-small)}
+.bars i{display:block;width:100%;background:var(--el-color-line-strong);opacity:.35}
+.bars .on i{opacity:1}.bars .part i{background:repeating-linear-gradient(45deg,var(--el-color-line-strong) 0 3px,transparent 3px 6px);opacity:1}
+.bars .on{font-weight:var(--el-weight-heading)}
+.tabs{display:flex;border:var(--el-rule) solid var(--el-color-control-border);border-radius:var(--el-control-radius);margin-top:var(--el-space-16)}
+.tabs div{flex:1;text-align:center;padding:var(--el-space-8) 0;font-size:var(--el-size-small)}
+.tabs .on{background:var(--el-color-line-strong);color:var(--el-color-surface);font-weight:var(--el-weight-heading)}
+.desk{width:1280px;height:520px;display:flex;background:var(--el-color-surface);border:var(--el-rule) solid var(--el-color-control-border);margin-top:var(--el-space-16)}
+.desk .panel{width:400px;padding:var(--el-space-16);border-right:var(--el-rule) solid var(--el-color-line)}
+.desk .mapbox{flex:1;height:auto;border:0}
+.decision{margin-top:var(--el-space-24);font-size:var(--el-size-small)}
+</style>
+</head>
+<body>
+<h1>Mapa · Colombia por año</h1>
+<div class="intro">
+<p><b>Qué viene a hacer la persona.</b> Llega a la vista de Colombia, a menudo desde un enlace en el celular. Quiere saber cuántos contratos se firmaron en un año y dónde quedaron, y luego bajar a un departamento con ese mismo año.</p>
+<ol>
+<li>Ve la cifra del país y el año en que está.</li>
+<li>Cambia el año junto al buscador, como en la ficha del departamento y del municipio.</li>
+<li>Ve la cifra, el desglose y la tabla de departamentos de ese año.</li>
+<li>Toca un departamento: la ficha abre con el mismo año.</li>
+</ol>
+<p class="muted">Cifras reales de data.md (corte nov 2026). 2026 llega al 7 nov: es un año incompleto.</p>
+</div>
+
+<section class="option" id="a">
+<h2>A · El año manda en toda la vista<span class="rec">Recomendada</span></h2>
+<div class="row">
+<div class="phone">
+<div class="mapbox">Mapa (trama gris donde no hay contratos de 2025)</div>
+<div class="sheet">
+<div class="ctl"><div class="box grow">Busca un municipio o departamento</div><div class="box year">2025 <span>⌄</span></div></div>
+<div class="eyebrow">Mapa de contratación pública</div>
+<div class="big">1.268.376 <span>contratos</span></div>
+<p>firmados en 2025 en Colombia</p>
+<p>Elige un departamento. Este mapa todavía no mide riesgo.</p>
+<p class="muted">Fuentes: SECOP II y SECOP I, DANE. Datos al 7 nov 2026.</p>
+<div class="box" style="display:inline-flex;margin-top:var(--el-space-8);color:var(--el-color-text)">Volver al mapa</div>
+<div class="split"><b>Dónde quedó cada contrato</b>
+<div><span>en un municipio<br><span class="muted">sabemos en qué municipio se firmaron</span></span><b>1.155.999</b></div>
+<div><span>sin municipio identificado<br><span class="muted">sabemos el departamento, no el municipio</span></span><b>105.933</b></div>
+<div><span>sin lugar identificado<br><span class="muted">no sabemos dónde. Los años anteriores tienen más contratos sin lugar.</span></span><b>6.444</b></div></div><div class="split"><b>Contratos por departamento, 2025</b>
+
+<div><span>Bogotá, D. C.</span><b>251.151</b></div>
+<div><span>…</span><b></b></div></div>
+</div></div>
+<div class="notes">
+<h3>Orden de lectura</h3>
+<ol><li>Buscador y año, en la misma fila.</li><li>La cifra del año: «1.268.376 contratos firmados en 2025».</li><li>Desglose y tabla de departamentos del mismo año.</li></ol>
+<h3>Comportamiento</h3>
+<ul><li>Elegir un año cambia la cifra, el desglose, la tabla y la trama del mapa; la URL lleva <code>?anio=2025</code>.</li>
+<li>Al tocar un departamento, su ficha abre con el mismo año. Al volver a Colombia, el año se conserva.</li>
+<li>Colombia y las fichas comparten el año en los dos sentidos: el año elegido en una ficha sigue al volver a Colombia, y al revés.</li>
+<li>Un enlace sin <code>?anio</code> (también los ya compartidos) abre en el último año completo, 2025.</li>
+<li>2026 dice que está incompleto en el selector, «2026 (hasta el 7 nov)», y en la cifra, «firmados entre el 1 ene y el 7 nov 2026». Ver el marco de abajo.</li></ul>
+<h3>Favorece</h3><p>Es igual a la ficha del departamento y del municipio: un solo control y una sola regla en todo el mapa.</p>
+<h3>Sacrifica</h3><p>El total de todo el periodo (7.456.749) desaparece de la vista y de los enlaces que ya se compartieron sin año.</p>
+<h3>Apuesta fuerte</h3><p>Ninguna nueva: la cifra grande del año, como en las fichas.</p>
+</div></div>
+<div class="desk">
+<div class="panel">
+<div class="ctl"><div class="box grow">Busca un municipio o departamento</div><div class="box year">2025 <span>⌄</span></div></div>
+<div class="eyebrow">Mapa de contratación pública</div>
+<div class="big">1.268.376 <span>contratos</span></div>
+<p>firmados en 2025 en Colombia</p>
+<p>Elige un departamento. Este mapa todavía no mide riesgo.</p>
+<p class="muted">Fuentes: SECOP II y SECOP I, DANE. Datos al 7 nov 2026.</p>
+<div class="split"><b>Dónde quedó cada contrato</b>
+<div><span>en un municipio<br><span class="muted">sabemos en qué municipio se firmaron</span></span><b>1.155.999</b></div>
+<div><span>sin municipio identificado<br><span class="muted">sabemos el departamento, no el municipio</span></span><b>105.933</b></div>
+<div><span>sin lugar identificado<br><span class="muted">no sabemos dónde. Los años anteriores tienen más contratos sin lugar.</span></span><b>6.444</b></div></div>
+</div>
+<div class="mapbox">Mapa centrado en Colombia</div>
+</div>
+<div class="row"><div class="phone"><div class="sheet">
+<div class="ctl"><div class="box grow">Busca un municipio o departamento</div><div class="box year" style="width:170px">2026 (hasta el 7 nov) <span>⌄</span></div></div>
+<div class="eyebrow">Mapa de contratación pública</div>
+<div class="big">1.134.627 <span>contratos</span></div>
+<p>firmados entre el 1 ene y el 7 nov 2026 en Colombia</p>
+</div></div><div class="notes"><h3>A con 2026</h3><p>El año incompleto lo dice en el control y en la cifra; no depende de una nota.</p></div></div><p class="muted">Escritorio (1280 px): el mismo panel a la izquierda, con el año junto al buscador, como ya está en las fichas.</p>
+</section>
+
+<section class="option">
+<h2>B · «Todos los años» como primera opción</h2>
+<div class="row">
+<div class="phone">
+<div class="mapbox">Mapa</div>
+<div class="sheet">
+<div class="ctl"><div class="box grow">Busca un municipio o departamento</div><div class="box year" style="width:170px">2021 – 2026 <span>⌄</span></div></div>
+<div class="eyebrow">Mapa de contratación pública</div>
+<div class="big">7.456.749 <span>contratos</span></div>
+<p>firmados entre el 1 ene 2021 y el 7 nov 2026 en Colombia</p>
+<p class="muted">Elige un año para ver solo ese año.</p>
+<div class="split"><b>Dónde quedó cada contrato</b>
+<div><span>en un municipio</span><b>6.771.167</b></div>
+<div><span>sin municipio identificado</span><b>626.277</b></div>
+<div><span>sin lugar identificado</span><b>59.305</b></div></div>
+</div></div>
+<div class="notes">
+<h3>Orden de lectura</h3>
+<ol><li>Buscador y periodo.</li><li>La cifra de todo el periodo, como hoy.</li><li>Desglose y tabla; cambian al elegir un año.</li></ol>
+<h3>Comportamiento</h3>
+<ul><li>Abre como hoy, en todo el periodo; los enlaces ya compartidos no cambian.</li>
+<li>Elegir 2025 lleva a la misma vista de A.</li>
+<li>Al tocar un departamento en «2021 – 2026», su ficha abre en su año por defecto, porque la ficha no tiene «todos los años».</li></ul>
+<h3>Favorece</h3><p>No rompe nada de lo que existe y conserva la cifra más grande del mapa.</p>
+<h3>Sacrifica</h3><p>El control tiene una opción que las fichas no tienen: al entrar a un departamento, el periodo cambia solo, y eso puede confundir.</p>
+<h3>Apuesta fuerte</h3><p>Ninguna.</p>
+</div></div>
+</section>
+
+<section class="option">
+<h2>C · Los años como barras que se tocan</h2>
+<div class="row">
+<div class="phone">
+<div class="mapbox">Mapa</div>
+<div class="sheet">
+<div class="box grow">Busca un municipio o departamento</div>
+<div class="eyebrow">Mapa de contratación pública</div>
+<div class="big">1.268.376 <span>contratos</span></div>
+<p>firmados en 2025 en Colombia</p>
+<div class="bars">
+<div><i style="height:100%"></i>2021</div><div><i style="height:87%"></i>2022</div><div><i style="height:79%"></i>2023</div><div><i style="height:79%"></i>2024</div><div class="on"><i style="height:87%"></i>2025</div><div class="part"><i style="height:77%"></i>2026*</div>
+</div>
+<p class="muted">* 2026 hasta el 7 nov. Toca un año para verlo.</p>
+<div class="split"><b>Dónde quedó cada contrato</b>
+<div><span>en un municipio</span><b>1.155.999</b></div></div>
+</div></div>
+<div class="notes">
+<h3>Orden de lectura</h3>
+<ol><li>La cifra del año elegido.</li><li>Las seis barras: cómo va cada año y cuál está elegido.</li><li>Desglose y tabla.</li></ol>
+<h3>Comportamiento</h3>
+<ul><li>Cada barra es un botón; la elegida va llena, las demás atenuadas. Con flechas del teclado se cambia de año.</li>
+<li>2026 lleva trama porque es un año incompleto.</li></ul>
+<h3>Favorece</h3><p>Se ve de un vistazo cómo cambia la contratación de un año a otro, y que 2026 no está completo.</p>
+<h3>Sacrifica</h3><p>Es un control distinto al de las fichas, y es un componente nuevo. Invita a comparar años, cuando parte de la diferencia es que los datos de lugar mejoraron con el tiempo.</p>
+<h3>Apuesta fuerte</h3><p>Las barras de los años.</p>
+</div></div>
+</section>
+
+<p class="decision"><b>Crítica UX (2026-11-28) acogida en A:</b> vuelven la frase de riesgo, «Volver al mapa» y las explicaciones del desglose; 2026 marcado como incompleto en el control y la cifra; aviso de que los años anteriores tienen más contratos sin lugar; regla del año en los dos sentidos. No se acoge la pista de cifras de otros años: invita a comparar años con datos de lugar desiguales.</p>
+<p class="decision"><b>Elegida:</b> A, el 2026-11-28 (Aprobación 1).</p>
+</body>
+</html>

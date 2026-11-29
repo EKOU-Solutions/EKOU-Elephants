@@ -4,6 +4,7 @@ import { sampleMap } from '../sample';
 import {
   arrivalDetent,
   arrivalState,
+  travelDetent,
   clampPanelWidth,
   crumbFocus,
   crumbsFor,
@@ -163,5 +164,55 @@ describe('panel width (decision 35)', () => {
 
   it('a value that is not a number goes back to the default', () => {
     expect(clampPanelWidth(Number.NaN, 1600)).toBe(440);
+  });
+});
+
+describe('height of a new place (decision 42)', () => {
+  it('the first visit starts at half; from Colombia it stays collapsed until measured', () => {
+    expect(travelDetent({ key: '', detent: 'half', auto: true })).toBe('half');
+    expect(travelDetent({ key: '/mapa', detent: 'peek', auto: true })).toBe('peek');
+  });
+
+  it('from Colombia it goes up once, only if half fits; then a collapsed frame changes nothing', () => {
+    const country = { key: '/mapa', detent: 'peek', auto: true } as const;
+    const peek = {
+      shown: 'peek' as const,
+      isPanel: false,
+      height: 120,
+      contentKey: '/mapa/departamento/05',
+    };
+    const tall = { width: 390, height: 844, roomAbove: false };
+    const short = { width: 390, height: 740, roomAbove: false };
+    const key = '/mapa/departamento/05';
+    expect(arrivalState(country, { ...peek, halfHeight: 400 } as const, key, tall).detent).toBe(
+      'half',
+    );
+    const stays = arrivalState(country, { ...peek, halfHeight: 480 } as const, key, short);
+    expect(stays).toEqual({ key, detent: 'peek', auto: true });
+    expect(arrivalState(stays, { ...peek, halfHeight: 300 } as const, key, short)).toBe(stays);
+    const loading = { ...tall, settled: false };
+    expect(arrivalState(country, { ...peek, halfHeight: 200 } as const, key, loading)).toBe(
+      country,
+    );
+  });
+
+  it('from another place a collapsed sheet stays collapsed', () => {
+    const from = { key: '/mapa/departamento/13', detent: 'peek', auto: true } as const;
+    const frame = {
+      shown: 'peek',
+      isPanel: false,
+      height: 120,
+      halfHeight: 300,
+      contentKey: '/mapa/05001',
+    } as const;
+    expect(
+      arrivalState(from, frame, '/mapa/05001', { width: 390, height: 844, roomAbove: true }).detent,
+    ).toBe('peek');
+  });
+
+  it('from another place it keeps its height and never goes up; full comes down to half', () => {
+    expect(travelDetent({ key: '/mapa/departamento/05', detent: 'peek', auto: true })).toBe('peek');
+    expect(travelDetent({ key: '/mapa/05001', detent: 'half', auto: false })).toBe('half');
+    expect(travelDetent({ key: '/mapa/05001', detent: 'full', auto: false })).toBe('half');
   });
 });

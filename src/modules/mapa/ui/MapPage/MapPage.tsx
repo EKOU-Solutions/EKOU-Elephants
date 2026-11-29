@@ -33,6 +33,7 @@ import {
   routePath,
   searchPlaces,
   sourceParts,
+  yearPeriod,
 } from '../mapModel';
 import {
   freeInsets,
@@ -42,10 +43,19 @@ import {
   PANEL_WIDTH_KEY,
 } from '../MapWithLegend/camera';
 import { MapWithLegend } from '../MapWithLegend/MapWithLegend';
+import {
+  type AnioParcial,
+  EnPanel,
+  ResumenMunicipal,
+  SelectorAnio,
+} from '../ResumenMunicipal/ResumenMunicipal';
+import type { Nivel } from '../ResumenMunicipal/resumenModel';
 import { SearchResults } from '../SearchResults/SearchResults';
+import type { ResumenState } from '../useResumen';
 import styles from './MapPage.module.css';
 import {
   arrivalState,
+  travelDetent,
   clampPanelWidth,
   crumbFocus,
   crumbsFor,
@@ -81,6 +91,19 @@ export type MapPageState =
   | { status: 'unavailable' }
   | { status: 'ready'; map: PreparedMap };
 
+/** Colombia por año (spec §10): one signing year for the whole map, and the state of its counts. */
+export interface MapYear {
+  /** The year in the selector: the one on screen, or the one being loaded. */
+  anio: number;
+  anios: number[];
+  /** `ready`: the map's counts are of `anio`. Otherwise they are of the year before: no figure shows them. */
+  status: 'loading' | 'error' | 'ready';
+  /** The cut's own year, still partial: «2026 (hasta el 7 nov)». */
+  parcial?: AnioParcial;
+  /** The year the link asked for, which does not exist: the page warns and shows `anio`. */
+  invalid?: string;
+}
+
 /**
  * How the place was reached (spec §3, focus): from the search or the table the focus goes to the `h1`;
  * a tap on the map leaves it on the map; a crumb keeps it on the crumbs.
@@ -96,6 +119,21 @@ export interface MapPageProps {
   onNavigate: (route: MapRoute, how: NavigationKind) => void;
   /** «Reintentar» cuando los datos no están disponibles. */
   onRetry?: () => void;
+  /** El resumen de gasto del municipio o departamento que se ve (`useResumen`); sin él, la ficha no lo muestra. */
+  resumen?: ResumenState;
+  /** El año que pide la dirección (`?anio=`), tal cual; sin él, el que la API trae por defecto. */
+  anio?: string;
+  /** La persona eligió otro año en el selector del resumen. */
+  onAnioChange?: (anio: number) => void;
+  /** «Intentar de nuevo» cuando el resumen no cargó. */
+  onRetryResumen?: () => void;
+  /**
+   * Colombia por año: el año de todo el mapa y el estado de sus cifras. Sin él (un corte sin años), el
+   * mapa queda en todo el periodo y el selector solo aparece en las fichas, con los años del resumen.
+   */
+  year?: MapYear;
+  /** «Reintentar» cuando las cifras del año no cargaron. */
+  onRetryYear?: () => void;
   /** Texto con el que empieza el buscador (historias de búsqueda). */
   defaultQuery?: string;
   /**
@@ -128,6 +166,7 @@ const GLOSS = {
   department: 'sabemos el departamento, no el municipio',
   nowhere: 'no sabemos dónde',
 } as const;
+const EARLIER_NOWHERE = 'Los años anteriores tienen más contratos sin lugar.';
 // A repeated «Enlace copiado» is announced again: the region is emptied first, then filled.
 const ANNOUNCE_AGAIN_MS = 100;
 
@@ -136,7 +175,7 @@ const keyOf = (route: MapRoute) => (route.view === 'invalid' ? 'invalid' : route
 
 /** What the sheet shows for one place (spec §2): title, half-height header and full-height body. */
 interface SheetText {
-  kicker: string;
+  kicker?: string;
   title: string;
   /** The half-height header, before the buttons. */
   summary: ReactNode;
@@ -153,6 +192,12 @@ export function MapPage({
   route,
   onNavigate,
   onRetry,
+  resumen,
+  anio,
+  onAnioChange,
+  onRetryResumen,
+  year,
+  onRetryYear,
   defaultQuery = '',
   defaultDetent,
   prerendered = false,
@@ -167,6 +212,8 @@ export function MapPage({
   const [query, setQuery] = useState(defaultQuery);
   const [announcement, setAnnouncement] = useState('');
   const [sheet, setSheet] = useState<SheetFrame>();
+  // Room under the crumbs (page height minus their bottom edge), measured with the page.
+  const [crumbsRoom, setCrumbsRoom] = useState(Number.POSITIVE_INFINITY);
   // Decision 35: the desktop panel's width, which the person drags; kept in this browser only.
   const [panelWidth, setPanelWidthState] = useState(readPanelWidth);
   const setPanelWidth = (width: number) => {
@@ -179,13 +226,23 @@ export function MapPage({
     }
   };
   // The height belongs to a place: a new place starts over (half, or collapsed on a short screen).
-  const [sheetState, setSheetState] = useState<SheetState>({
-    key: defaultDetent ? routeKey : '',
-    detent: defaultDetent ?? 'half',
-    auto: !defaultDetent,
-  });
-  const detent = sheetState.key === routeKey ? sheetState.detent : 'half';
+  // Colombia starts collapsed, as decision 32 leaves it and as the generated page draws it: starting at
+  // half made the sheet show full for a frame (its header does not fit) and the map jump twice.
+  const [sheetState, setSheetState] = useState<SheetState>(() =>
+    defaultDetent
+      ? { key: routeKey, detent: defaultDetent, auto: false }
+      : route.view === 'country'
+        ? { key: routeKey, detent: 'peek', auto: true }
+        : { key: '', detent: 'half', auto: true },
+  );
+  const detent = sheetState.key === routeKey ? sheetState.detent : travelDetent(sheetState);
   const setDetent = (next: Detent) => setSheetState({ key: routeKey, detent: next, auto: false });
+  // The years are the same for every place: the selector keeps them while a new year is loading.
+  const [summaryYears, setSummaryYears] = useState<number[]>([]);
+  if (resumen?.status === 'ready' && resumen.datos.anios !== summaryYears)
+    setSummaryYears(resumen.datos.anios);
+  // With years in the cut, they are the map's, in every view (spec §10).
+  const knownYears = year?.anios ?? summaryYears;
   const map = state.status === 'ready' ? state.map : undefined;
   const crumbs = map ? crumbsFor(map, route) : [];
   const known = map ? isKnownRoute(map, route) : false;
@@ -195,17 +252,31 @@ export function MapPage({
 
   // Decision 32, on arrival: once the sheet has measured the new place, before paint. Here and not in
   // the sheet's callback, which runs before the page's own ref is attached.
+  // The sheet's frame while the summary was loading: the first one measured after it counts.
+  const loadingFrame = useRef<SheetFrame | undefined>(undefined);
   useLayoutEffect(() => {
     const page = pageRef.current;
     if (!page) return;
+    if (resumen?.status === 'loading') loadingFrame.current = sheet;
     const box = {
       width: page.clientWidth,
       height: page.clientHeight,
       roomAbove,
       country: route.view === 'country',
+      // The summary grows the header: measured before it is drawn, half would look like it fits.
+      settled: resumen?.status !== 'loading' && sheet !== loadingFrame.current,
     };
     setSheetState((s) => arrivalState(s, sheet, routeKey, box));
-  }, [sheet, routeKey, roomAbove, route.view]);
+  }, [sheet, routeKey, roomAbove, route.view, resumen?.status]);
+
+  // Measured only while the crumbs show: hidden, they have no box, and the last room still holds.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new sheet frame or place re-measures
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    const nav = crumbsRef.current;
+    if (!page || !nav || nav.hidden) return;
+    setCrumbsRoom(page.clientHeight - (nav.offsetTop + nav.offsetHeight));
+  }, [sheet, routeKey]);
 
   const announce = (text: string) => {
     clearTimeout(announceTimer.current);
@@ -213,6 +284,27 @@ export function MapPage({
     announceTimer.current = window.setTimeout(() => setAnnouncement(text), ANNOUNCE_AGAIN_MS);
   };
   useEffect(() => () => clearTimeout(announceTimer.current), []);
+
+  // Colombia has no summary to say «Mostrando 2024»: the page says it when another year's counts
+  // arrive, or that they failed (spec §10). Not on arrival, and not again for the same year.
+  const yearHeard = useRef<string>(undefined);
+  const yearKey =
+    year && route.view === 'country' && year.status !== 'loading'
+      ? `${year.anio}:${year.status}`
+      : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the year's answer changes only
+  useEffect(() => {
+    if (!year || yearKey === undefined) return;
+    const first = yearHeard.current === undefined;
+    if (yearHeard.current === yearKey) return;
+    yearHeard.current = yearKey;
+    if (!first)
+      announce(
+        year.status === 'ready'
+          ? `Mostrando ${year.anio}`
+          : `Las cifras de ${year.anio} no están disponibles en este momento`,
+      );
+  }, [yearKey]);
 
   // After a change of place: focus as the spec asks (§3) and «Seleccionado: …» in the status region.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on each new place only
@@ -301,7 +393,23 @@ export function MapPage({
     },
   });
   const text: SheetText = known
-    ? sheetText(map, route, link)
+    ? sheetText(
+        map,
+        route,
+        link,
+        resumen && {
+          state: resumen,
+          anio: year ? String(year.anio) : anio,
+          anios: knownYears,
+          onAnioChange: onAnioChange ?? (() => {}),
+          onRetry: onRetryResumen ?? (() => {}),
+        },
+        year && {
+          year,
+          onAnioChange: onAnioChange ?? (() => {}),
+          onRetry: onRetryYear ?? (() => {}),
+        },
+      )
     : {
         kicker: KICKER,
         title: 'No encontramos ese lugar',
@@ -321,14 +429,42 @@ export function MapPage({
 
   // Decision 32 in the generated page (arrivalDetent's free area): the sheet arrives collapsed unless
   // the map keeps MIN_FREE_MAP px free over it at half height. CSS alone: the map's minimum height.
-  const { phone } = freeInsets(false, roomAbove);
+  const { phone } = freeInsets(false, roomAbove, route.view !== 'country');
   const style = prerendered
     ? { ...pageStyle, '--static-map-min': `${phone.top + MIN_FREE_MAP + phone.bottom}px` }
     : pageStyle;
   const found = searchPlaces(map, query);
   const sheetFull = sheet?.shown === 'full' && !sheet.isPanel;
+  // A tall half sheet on a short phone reaches the crumbs: they hide, as under the full sheet, instead
+  // of peeking cut above its edge.
+  const crumbsCovered =
+    sheetFull || (sheet !== undefined && !sheet.isPanel && sheet.height > crumbsRoom);
   // The results (or the 2-letter hint) cover the zoom: it hides while they are open (validation, item 10).
   const searchOpen = query.trim().length > 0;
+  // The year selector: in every view when the cut has years (spec §10); without them, only where a
+  // place has a spending summary by year.
+  const askedYear = Number(anio);
+  let yearShown: number | undefined;
+  if (year) yearShown = known ? year.anio : undefined;
+  else if (known && resumen && knownYears.length > 0)
+    yearShown =
+      resumen.status === 'ready'
+        ? resumen.datos.anio
+        : Number.isInteger(askedYear) && askedYear > 0
+          ? askedYear
+          : undefined;
+
+  const yearSelector = (fullWidth: boolean) =>
+    yearShown === undefined ? null : (
+      <SelectorAnio
+        anio={yearShown}
+        anios={knownYears}
+        fullWidth={fullWidth}
+        parcial={year?.parcial}
+        sinGasto={route.view === 'country'}
+        onAnioChange={onAnioChange ?? (() => {})}
+      />
+    );
 
   const handleSelect = (code: string) => {
     const tap = mapTap(code, sheet, detent);
@@ -345,19 +481,28 @@ export function MapPage({
       <p className={styles.srOnly} role="status">
         {announcement}
       </p>
+      {/* The year lives here and only here; the full sheet on a phone covers it (decision 43). */}
       <search className={styles.search} hidden={sheetFull}>
-        <Input
-          label={SEARCH_LABEL}
-          hideLabel
-          icon={<Icon name="search" />}
-          fullWidth
-          type="search"
-          autoComplete="off"
-          placeholder={SEARCH_PLACEHOLDER}
-          aria-controls={RESULTS_ID}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <div className={styles.searchRow}>
+          <div className={styles.searchField}>
+            <Input
+              label={SEARCH_LABEL}
+              hideLabel
+              icon={<Icon name="search" />}
+              fullWidth
+              type="search"
+              autoComplete="off"
+              placeholder={SEARCH_PLACEHOLDER}
+              aria-controls={RESULTS_ID}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          {/* The year filters the whole sheet, so it sits with the search, not inside the sheet. */}
+          {yearShown !== undefined ? (
+            <div className={styles.searchYear}>{yearSelector(true)}</div>
+          ) : null}
+        </div>
         <SearchResults
           id={RESULTS_ID}
           variant="floating"
@@ -370,7 +515,7 @@ export function MapPage({
         />
       </search>
       {crumbs.length ? (
-        <nav ref={crumbsRef} className={styles.crumbs} aria-label="Volver" hidden={sheetFull}>
+        <nav ref={crumbsRef} className={styles.crumbs} aria-label="Volver" hidden={crumbsCovered}>
           {crumbs.map((c) => (
             <Button
               key={c.key}
@@ -427,7 +572,9 @@ export function MapPage({
             </>
           )}
         >
-          <div className={styles.body}>{text.body}</div>
+          <EnPanel.Provider value={sheet?.isPanel === true}>
+            <div className={styles.body}>{text.body}</div>
+          </EnPanel.Provider>
         </BottomSheet>
       </div>
       {prerendered ? null : (
@@ -472,10 +619,115 @@ type Link = (next: MapRoute) => {
 /** «del Archipiélago de San Andrés…», «de Antioquia»: the archipelago's name takes an article. */
 const of = (name: string, code: string) => (code === ARCHIPELAGO ? `del ${name}` : `de ${name}`);
 
+interface ResumenProps {
+  state: ResumenState;
+  anio?: string;
+  anios: number[];
+  onAnioChange: (anio: number) => void;
+  onRetry: () => void;
+}
+
+interface YearProps {
+  year: MapYear;
+  onAnioChange: (anio: number) => void;
+  onRetry: () => void;
+}
+
+/** The counts of the year while they load or after they failed (spec §10, «Estados»). */
+function YearStatus({ year, onRetry }: { year: MapYear; onRetry: () => void }) {
+  if (year.status === 'error')
+    return (
+      <Alert
+        variant="inline"
+        tone="danger"
+        title={`Las cifras de ${year.anio} no están disponibles en este momento.`}
+        message="Vuelve a intentarlo en unos minutos."
+        action="Reintentar"
+        onAction={onRetry}
+      />
+    );
+  return <p role="status">Cargando las cifras de {year.anio}…</p>;
+}
+
+/** «El enlace pedía 2019; no tenemos datos de ese año. Mostramos 2025.» Once, at the top of the sheet. */
+function InvalidYear({ asked, shown }: { asked: string; shown: number }) {
+  return (
+    <div className={styles.resumenAviso}>
+      <Alert
+        variant="inline"
+        tone="warning"
+        title={`El enlace pedía ${asked}; no tenemos datos de ese año. Mostramos ${shown}.`}
+      />
+    </div>
+  );
+}
+
+/**
+ * The spending summary in the sheet (resumen-municipal spec): the key figure goes in the half-height
+ * header, the whole section in the full body. A link with a year that does not exist says so once.
+ */
+function resumenSheet(
+  nivel: Nivel,
+  lugar: string,
+  r: ResumenProps,
+): {
+  /** Contracts signed in the chosen year; `null` when the year has none located, `undefined` while unknown. */
+  contratos: number | null | undefined;
+  anio: number | undefined;
+  summary: ReactNode;
+  body: ReactNode;
+} {
+  const { state } = r;
+  const datos = state.status === 'ready' ? state.datos : undefined;
+  const asked = Number(r.anio);
+  const anio = datos?.anio ?? (Number.isInteger(asked) && asked > 0 ? asked : undefined);
+  const c = datos?.contratado;
+  const contratos =
+    c === undefined || c === null ? undefined : c.contratos > 0 ? c.contratos : null;
+  return {
+    anio,
+    contratos,
+    summary: (
+      <>
+        {state.status === 'ready' && state.anioInvalido ? (
+          <InvalidYear asked={state.anioInvalido} shown={state.datos.anio} />
+        ) : null}
+      </>
+    ),
+    body: (
+      <ResumenMunicipal
+        status={state.status === 'ready' || state.status === 'error' ? state.status : 'loading'}
+        datos={datos}
+        nivel={nivel}
+        nombre={lugar}
+        anio={anio}
+        anios={r.anios}
+        onAnioChange={r.onAnioChange}
+        onReintentar={r.onRetry}
+      />
+    ),
+  };
+}
+
 /** The sheet of a known place: Colombia, a department or a municipality (spec §2 and §6). */
-function sheetText(map: PreparedMap, route: MapRoute, link: Link): SheetText {
+function sheetText(
+  map: PreparedMap,
+  route: MapRoute,
+  link: Link,
+  resumen?: ResumenProps,
+  y?: YearProps,
+): SheetText {
   const { cut, departments } = map.data;
-  const { sentence, caption, cutDate } = period(cut, departments.ventana.desde);
+  const whole = period(cut, departments.ventana.desde);
+  const { cutDate } = whole;
+  // With years, every figure and caption is of the year (spec §10); without them, of the window.
+  const { sentence, caption } = y ? yearPeriod(cut, y.year.anio) : whole;
+  // The map's counts are of the year on screen only once it has loaded.
+  const countsReady = !y || (y.year.status === 'ready' && departments.anio === y.year.anio);
+  const yearStatus = y ? <YearStatus year={y.year} onRetry={y.onRetry} /> : null;
+  const invalid = y?.year.invalid ? (
+    <InvalidYear asked={y.year.invalid} shown={y.year.anio} />
+  ) : null;
   const shortSource = `Fuentes: SECOP II y SECOP I, DANE. Datos al ${cutDate}.`;
   const placeSource = `${shortSource} ${RISK_NOTE}`;
   const tableCaption = `En orden alfabético. ${shortSource}`;
@@ -510,6 +762,76 @@ function sheetText(map: PreparedMap, route: MapRoute, link: Link): SheetText {
         formatNumber(d.contratosSoloDepartamento, 0),
       ],
     }));
+    if (y)
+      return {
+        kicker: undefined,
+        title: KICKER,
+        summary: (
+          <>
+            {invalid}
+            {/* While the year loads or fails, the figure of the year before keeps its place hidden:
+                the sheet neither shrinks nor reorders (spec §10, «Estados»). */}
+            <div className={styles.yearSlot}>
+              <div
+                className={countsReady ? undefined : styles.yearSlotHidden}
+                aria-hidden={countsReady ? undefined : true}
+              >
+                <KeyFigure
+                  value={n.contratos}
+                  unit="contratos"
+                  context={`firmados ${sentence} en Colombia`}
+                  source={shortSource}
+                />
+              </div>
+              {countsReady ? null : yearStatus}
+            </div>
+            <p className={`${styles.lead} ${styles.hint}`}>Elige un departamento. {RISK_NOTE}</p>
+          </>
+        ),
+        more: 'Ver cifras, tabla y fuentes',
+        copy: false,
+        body: (
+          <>
+            {countsReady ? (
+              <>
+                <h2>Dónde quedó cada contrato</h2>
+                <Counter
+                  layout="adaptive"
+                  counts={[
+                    {
+                      value: n.contratosEnMunicipios,
+                      label: 'en un municipio',
+                      note: GLOSS.municipality,
+                    },
+                    {
+                      value: n.contratosSoloDepartamento,
+                      label: 'sin municipio identificado',
+                      note: GLOSS.department,
+                    },
+                    {
+                      value: n.contratosSinLugar,
+                      label: 'sin lugar identificado',
+                      note: `${GLOSS.nowhere}. ${EARLIER_NOWHERE}`,
+                    },
+                  ]}
+                />
+                <h2>Contratos por departamento, {caption}</h2>
+                <DataTable
+                  caption={tableCaption}
+                  columns={[
+                    { label: 'Departamento' },
+                    { label: 'En municipios', numeric: true },
+                    { label: 'Sin municipio', numeric: true },
+                  ]}
+                  rows={rows}
+                  stickyHeader
+                />
+              </>
+            ) : null}
+            {sources}
+          </>
+        ),
+      };
     return {
       kicker: KICKER,
       title: `${formatNumber(n.contratos, 0)} contratos públicos firmados en Colombia`,
@@ -623,12 +945,25 @@ function sheetText(map: PreparedMap, route: MapRoute, link: Link): SheetText {
         rows={rows}
         currentRowId={municipality?.codigo}
         stickyHeader
+        collapsedLabel="Ver la tabla de municipios"
       />
     </>
   );
 
+  const gasto =
+    resumen &&
+    resumenSheet(
+      municipality ? 'municipio' : 'departamento',
+      municipality ? municipality.nombre : name,
+      resumen,
+    );
   if (municipality) {
-    const value = municipality.contratosUbicados;
+    // With the summary loaded, the figure is the chosen year's; until then, the map's (the year's, or
+    // without years the whole period's).
+    const delAnio = gasto?.contratos !== undefined;
+    const value = delAnio ? (gasto?.contratos ?? null) : municipality.contratosUbicados;
+    const periodo = delAnio && !y ? `en ${gasto?.anio}` : sentence;
+    const figureWaits = !delAnio && !countsReady;
     return {
       kicker: `${bogota ? 'Distrito Capital' : name} · DANE ${municipality.codigo}${
         AREA_TYPE[municipality.tipo] ?? ''
@@ -636,16 +971,23 @@ function sheetText(map: PreparedMap, route: MapRoute, link: Link): SheetText {
       title: municipality.nombre,
       summary: (
         <>
-          <KeyFigure
-            value={value}
-            context={
-              value === null
-                ? `No encontramos contratos ubicados con certeza en este lugar ${sentence}.`
-                : `contratos firmados ${sentence} y ubicados en ${municipality.nombre}`
-            }
-            source={placeSource}
-          />
+          {invalid}
+          {figureWaits ? (
+            yearStatus
+          ) : (
+            <KeyFigure
+              value={value}
+              unit="contratos"
+              context={
+                value === null
+                  ? `No encontramos contratos ubicados con certeza en este lugar ${periodo}.`
+                  : `firmados ${periodo} y ubicados en ${municipality.nombre}`
+              }
+              source={placeSource}
+            />
+          )}
           {islands}
+          {gasto?.summary}
         </>
       ),
       // Decision 31: Bogotá has no table (one row would repeat the key figure).
@@ -653,9 +995,16 @@ function sheetText(map: PreparedMap, route: MapRoute, link: Link): SheetText {
       copy: true,
       body: (
         <>
+          {gasto?.body}
           <h2>{bogota ? 'Dónde quedó cada contrato' : name}</h2>
-          {counts}
-          {bogota ? null : table}
+          {countsReady ? (
+            <>
+              {counts}
+              {bogota ? null : table}
+            </>
+          ) : figureWaits ? null : (
+            yearStatus
+          )}
           {sources}
         </>
       ),
@@ -663,13 +1012,39 @@ function sheetText(map: PreparedMap, route: MapRoute, link: Link): SheetText {
   }
 
   const withUnknown = list.some((m) => m.contratosUbicados === null);
+  // Same key figure as a municipality's: the chosen year's once the summary loads, else the period's.
+  const delAnio = gasto?.contratos !== undefined;
+  const depValue = delAnio
+    ? (gasto?.contratos ?? null)
+    : dep
+      ? dep.contratosEnMunicipios + dep.contratosSoloDepartamento
+      : null;
+  const depPeriodo = delAnio && !y ? `en ${gasto?.anio}` : sentence;
+  const depWaits = !delAnio && !countsReady;
   return {
     kicker: `DANE ${code}`,
     title: name,
     summary: (
       <>
+        {invalid}
         {dep ? (
-          <p className={styles.lead}>Contratos firmados {sentence}. Elige un municipio.</p>
+          <>
+            {depWaits ? (
+              yearStatus
+            ) : (
+              <KeyFigure
+                value={depValue}
+                unit="contratos"
+                context={
+                  depValue === null
+                    ? `No encontramos contratos ubicados con certeza en este lugar ${depPeriodo}.`
+                    : `firmados ${depPeriodo} y ubicados en ${name}`
+                }
+                source={placeSource}
+              />
+            )}
+            <p className={`${styles.lead} ${styles.hint}`}>Elige un municipio.</p>
+          </>
         ) : (
           <p className={styles.legend}>
             <LegendKey kind="unknown" />
@@ -683,16 +1058,24 @@ function sheetText(map: PreparedMap, route: MapRoute, link: Link): SheetText {
             {NO_DATA_LEGEND}
           </p>
         ) : null}
-        <p className={styles.note}>{placeSource}</p>
+        {gasto?.summary}
+        {dep ? null : <p className={styles.note}>{placeSource}</p>}
       </>
     ),
     more: 'Ver tabla y fuentes',
     copy: false,
     body: (
       <>
+        {gasto?.body}
         <h2>Dónde quedó cada contrato</h2>
-        {counts}
-        {table}
+        {countsReady ? (
+          <>
+            {counts}
+            {table}
+          </>
+        ) : depWaits ? null : (
+          yearStatus
+        )}
         {sources}
       </>
     ),

@@ -2,8 +2,18 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { type MapRoute, parseRoute } from '../mapModel';
-import { sampleMap } from '../sample';
-import { MapPage, type MapPageProps } from './MapPage';
+import {
+  anioCerradoParcial,
+  anioEnCurso,
+  anioSinCuipo,
+  sanBenito,
+  sinNingunDato,
+} from '../ResumenMunicipal/muestra';
+import type { ResumenMunicipalDatos } from '../ResumenMunicipal/resumenModel';
+import { partialYear } from '../mapModel';
+import { sampleMap, sampleMapOf } from '../sample';
+import type { ResumenState } from '../useResumen';
+import { MapPage, type MapPageProps, type MapYear } from './MapPage';
 
 /** The page with the real sample; choosing a place changes it in place, as in the app. */
 function Page({
@@ -31,6 +41,104 @@ function Page({
     <div style={{ ...screen, containerType: 'size', containerName: 'screen', overflow: 'hidden' }}>
       {page}
     </div>
+  );
+}
+
+/** Sample figures of the summary (ResumenMunicipal/muestra.ts), with the name of the place on screen. */
+function muestraDe(anio: number, route: MapRoute): ResumenMunicipalDatos {
+  const porAnio: Record<number, ResumenMunicipalDatos> = {
+    2022: anioSinCuipo,
+    2024: anioCerradoParcial,
+    2025: sanBenito,
+    2026: anioEnCurso,
+  };
+  const base = porAnio[anio] ?? { ...sinNingunDato, anio };
+  const code = 'code' in route ? route.code : '';
+  const nombre =
+    (route.view === 'municipality' ? sampleMap.municipalities : sampleMap.departments).get(code)
+      ?.nombre ?? base.nombre;
+  return { ...base, codigo: code, nombre };
+}
+
+/** The page with the summary of sample figures; the year selector changes the year, as in the app. */
+function ConResumen({
+  initial,
+  anio: first = '2025',
+  estado,
+  anioInvalido,
+  ...props
+}: {
+  initial: MapRoute;
+  anio?: string;
+  /** A state other than «ready with the sample». */
+  estado?: ResumenState;
+  anioInvalido?: string;
+} & Partial<MapPageProps>) {
+  const [anio, setAnio] = useState(first);
+  const resumen: ResumenState = estado ?? {
+    status: 'ready',
+    datos: muestraDe(Number(anio), initial),
+    anioInvalido,
+  };
+  return (
+    <Page
+      initial={initial}
+      resumen={resumen}
+      anio={anio}
+      onAnioChange={(n) => setAnio(String(n))}
+      onRetryResumen={() => {}}
+      {...props}
+    />
+  );
+}
+
+/**
+ * Colombia por año (spec §10): the whole map with the counts of one year, as the app shows it. The
+ * selector changes the year in place; `status` other than `ready` keeps the map of `shownYear`.
+ */
+function PorAnio({
+  initial = { view: 'country' },
+  inicial: first = 2025,
+  status = 'ready',
+  shownYear,
+  invalid,
+  conResumen = false,
+  ...props
+}: {
+  initial?: MapRoute;
+  /** The year on screen when the story opens. */
+  inicial?: number;
+  status?: MapYear['status'];
+  /** While the year loads or after it failed: the year whose hatch the map keeps. */
+  shownYear?: number;
+  invalid?: string;
+  /** Departments and municipalities with the summary of sample figures. */
+  conResumen?: boolean;
+} & Partial<MapPageProps>) {
+  const [anio, setAnio] = useState(first);
+  const map = sampleMapOf(status === 'ready' ? anio : (shownYear ?? 2025));
+  const year: MapYear = {
+    anio,
+    anios: map.data.departments.anios ?? [],
+    status,
+    parcial: partialYear(map.data.cut),
+    invalid,
+  };
+  const resumen: ResumenState | undefined = conResumen
+    ? { status: 'ready', datos: muestraDe(anio, initial) }
+    : undefined;
+  return (
+    <Page
+      initial={initial}
+      state={{ status: 'ready', map }}
+      year={year}
+      onRetryYear={() => {}}
+      resumen={resumen}
+      anio={String(anio)}
+      onAnioChange={setAnio}
+      onRetryResumen={() => {}}
+      {...props}
+    />
   );
 }
 
@@ -193,5 +301,129 @@ export const FocusAfterCrumb: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Antioquia' }));
     await waitFor(() => expect(canvas.getByRole('button', { name: 'Colombia' })).toHaveFocus());
     await waitFor(() => expect(status(canvasElement)).toBe('Seleccionado: Antioquia'));
+  },
+};
+
+const MEDELLIN: MapRoute = { view: 'municipality', code: '05001' };
+const ANTIOQUIA: MapRoute = { view: 'department', code: '05' };
+
+export const ResumenFichaMedia: Story = {
+  name: 'Resumen: cifra clave en la ficha media (Medellín, datos de muestra)',
+  render: () => <ConResumen initial={MEDELLIN} />,
+};
+export const ResumenMunicipio: Story = {
+  name: 'Resumen: ficha completa de un municipio (datos de muestra)',
+  render: () => <ConResumen initial={MEDELLIN} defaultDetent="full" />,
+};
+export const ResumenDepartamento: Story = {
+  name: 'Resumen: ficha completa de un departamento, la gobernación (datos de muestra)',
+  render: () => <ConResumen initial={ANTIOQUIA} defaultDetent="full" />,
+};
+export const ResumenCargando: Story = {
+  name: 'Resumen: cargando',
+  render: () => (
+    <ConResumen initial={MEDELLIN} defaultDetent="full" estado={{ status: 'loading' }} />
+  ),
+};
+export const ResumenError: Story = {
+  name: 'Resumen: error con «Intentar de nuevo»',
+  render: () => <ConResumen initial={MEDELLIN} defaultDetent="full" estado={{ status: 'error' }} />,
+};
+export const ResumenAnioInvalido: Story = {
+  name: 'Resumen: el enlace pedía un año que no existe',
+  render: () => <ConResumen initial={MEDELLIN} anioInvalido="1999" defaultDetent="full" />,
+};
+export const ResumenAnioParcial: Story = {
+  name: 'Resumen: año cerrado con cifras hasta septiembre (2024)',
+  render: () => <ConResumen initial={MEDELLIN} anio="2024" defaultDetent="full" />,
+};
+
+export const FocusAfterYear: Story = {
+  name: 'Foco: cambiar de año deja el foco en el selector y anuncia «Mostrando 2024»',
+  render: () => <ConResumen initial={MEDELLIN} defaultDetent="full" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByRole('combobox', { name: 'Año' });
+    await userEvent.selectOptions(select, '2024');
+    await waitFor(() => expect(select).toHaveFocus());
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[aria-live="polite"]')?.textContent).toBe(
+        'Mostrando 2024',
+      ),
+    );
+  },
+};
+
+export const ColombiaAnio: Story = {
+  name: 'Colombia por año: 2025, el último año completo',
+  render: () => <PorAnio />,
+};
+export const ColombiaAnioCompleta: Story = {
+  name: 'Colombia por año: ficha completa con el desglose y la tabla (2025)',
+  render: () => <PorAnio defaultDetent="full" />,
+};
+export const ColombiaAnioParcial: Story = {
+  name: 'Colombia por año: 2026, hasta el 7 nov',
+  render: () => <PorAnio inicial={2026} defaultDetent="full" />,
+};
+export const ColombiaAnioCargando: Story = {
+  name: 'Colombia por año: cargando 2024 (el mapa conserva la trama de 2025)',
+  render: () => <PorAnio inicial={2024} status="loading" shownYear={2025} />,
+};
+export const ColombiaAnioError: Story = {
+  name: 'Colombia por año: error al pedir 2024, con «Reintentar»',
+  render: () => <PorAnio inicial={2024} status="error" shownYear={2025} />,
+};
+export const ColombiaAnioInvalido: Story = {
+  name: 'Colombia por año: el enlace pedía un año que no existe',
+  render: () => <PorAnio invalid="2019" />,
+};
+export const DepartamentoAnio: Story = {
+  name: 'Colombia por año: Antioquia en 2025, con el mismo selector',
+  render: () => <PorAnio initial={ANTIOQUIA} conResumen defaultDetent="full" />,
+};
+export const DepartamentoAnioCargando: Story = {
+  name: 'Colombia por año: Antioquia mientras carga 2024 (el resumen ya está, la cifra espera)',
+  render: () => (
+    <PorAnio initial={ANTIOQUIA} inicial={2024} status="loading" shownYear={2025} conResumen />
+  ),
+};
+export const DepartamentoAnioError: Story = {
+  name: 'Colombia por año: Antioquia, error al pedir 2024, con «Reintentar»',
+  render: () => (
+    <PorAnio
+      initial={ANTIOQUIA}
+      inicial={2024}
+      status="error"
+      shownYear={2025}
+      conResumen
+      defaultDetent="full"
+    />
+  ),
+};
+export const MunicipioAnioInvalido: Story = {
+  name: 'Colombia por año: Medellín, el enlace pedía un año que no existe',
+  render: () => <PorAnio initial={MEDELLIN} invalid="2019" conResumen defaultDetent="full" />,
+};
+export const MunicipioAnioParcial: Story = {
+  name: 'Colombia por año: Medellín en 2026, hasta el 7 nov',
+  render: () => <PorAnio initial={MEDELLIN} inicial={2026} conResumen />,
+};
+
+export const FocusAfterYearCountry: Story = {
+  name: 'Foco: cambiar de año en Colombia deja el foco en el selector y cambia la cifra',
+  render: () => <PorAnio />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByRole('combobox', { name: 'Año' });
+    expect(canvas.getByRole('option', { name: '2026 (hasta el 7 nov)' })).toBeInTheDocument();
+    await userEvent.selectOptions(select, '2024');
+    await waitFor(() => expect(select).toHaveFocus());
+    await waitFor(() => expect(canvas.getByText('firmados en 2024 en Colombia')).toBeVisible());
+    await waitFor(() =>
+      expect(canvasElement.querySelector('main > [role="status"]')?.textContent).toBe(
+        'Mostrando 2024',
+      ),
+    );
   },
 };

@@ -79,7 +79,7 @@ Con el [ADR-0004](adr/0004-paginas-de-contratos.md) (PR #52) la web (Astro) y la
 
 **Cómo se despliega:**
 
-1. **El corte para generar la web:** el script baja los JSON del corte vigente del Release (`npm run datos:descargar`) y corre `npm run build:web`. El build no recibe credenciales.
+1. **El corte para generar la web:** el script baja los JSON del corte vigente del Release (`npm run datos:descargar`) y corre `npm run build:web`. El build no recibe credenciales. En un preview con «Datos propios» cuya API es la del PR (`ekou-elephants-api-pr-<n>`), la web se genera con los datos de `ekou-elephants-datos-pr-<n>` y no con el Release: así las páginas generadas muestran lo mismo que su API y el mapa no cambia al volverse interactivo. Ese Worker no tiene URL pública: el script lo lee con un *remote binding* de Wrangler (`getPlatformProxy`) con las credenciales del despliegue y copia el puntero, los archivos del corte y el resumen de cada lugar.
 2. **Producción** (`app-deploy`): migra, despliega la API (`wrangler deploy`), verifica `/api/salud`, genera la web y la despliega. La URL del sitio sale de `EKOU_SITIO_URL` o, sin dominio propio, de `ekou-elephants-web.<cuenta>.workers.dev`.
 3. **Preview de un PR** (`app-preview`): la web es siempre un Preview `pr-<n>` de `ekou-elephants-web`. La API que usa la decide el valor «API» del comentario (abajo).
 
@@ -100,7 +100,7 @@ El comentario «Preview de este PR» tiene un valor **«API»** que dice a qué 
 El valor que escribe una persona se respeta en los siguientes despliegues. Si nadie lo cambió, sigue al PR: cuando un PR que solo tocaba el front empieza a cambiar la API, pasa solo a `ekou-elephants-api-pr-<n>`.
 
 - **Qué cuenta como cambio de la API:** `src/server/`, `wrangler.api.jsonc`, `migrations/` o la lógica de un módulo (todo `src/modules/<m>/` menos `ui/`).
-- **Datos y base de la API del PR:** respetan «Datos propios» y «Copia propia de la base de datos». Una base migrada solo la usa la API del PR: si migras, «API» debe ser `ekou-elephants-api-pr-<n>`.
+- **Datos y base de la API del PR:** respetan «Datos propios» y «Copia propia de la base de datos». Con «Datos propios», la web también se genera con esos datos cuando usa la API del PR; con otra API, se genera con el Release, porque esa API no lee los datos del PR. Una base migrada solo la usa la API del PR: si migras, «API» debe ser `ekou-elephants-api-pr-<n>`.
 - **Cómo llega la web a la API:** por service binding a la de producción, o por la URL pública del preview de una API. Un Preview que usa service binding **siempre llega a la producción del otro Worker**, nunca a un Preview suyo ([Cloudflare, Previews](https://developers.cloudflare.com/workers/previews/), consultado el 2026-11-21). Llamar por URL cuesta una petición más, solo en pruebas. El flujo completo está en [arquitectura](arquitectura.md#cómo-consume-la-app-la-api-adr-0004).
 - **Al cerrar el PR** se borran los Previews de la web y de la API.
 

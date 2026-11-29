@@ -8,7 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKER_DATOS } from './preview/control.mjs';
 
@@ -30,6 +30,35 @@ export function ultimoCorte(etiquetas) {
     .sort();
   if (!cortes.length) throw new Error('No hay ningún Release corte-AAAA-MM publicado.');
   return cortes.at(-1);
+}
+
+// Los resúmenes por territorio (~1.150 JSON) van en un solo archivo: un Release admite 1.000 assets.
+export const PAQUETE_RESUMEN = 'resumen.tar.gz';
+
+/**
+ * Baja de un Release los JSON y el paquete de resúmenes, y deja éste extraído en
+ * `<destino>/resumen/` y `<destino>/resumen-departamento/`. Un corte anterior a los resúmenes no
+ * trae el paquete: no es un error, esa ficha mostrará «sin información».
+ */
+export function descargarCorte(corte, destino, run = ejecutar) {
+  mkdirSync(destino, { recursive: true });
+  run('gh', [
+    'release',
+    'download',
+    `corte-${corte}`,
+    '--dir',
+    destino,
+    '--pattern',
+    '*.json',
+    '--pattern',
+    PAQUETE_RESUMEN,
+  ]);
+  if (existsSync(join(destino, PAQUETE_RESUMEN))) {
+    // Ruta relativa y con `cwd`: el tar de Git Bash en Windows toma `C:\...` por un host remoto.
+    run('tar', ['-xzf', PAQUETE_RESUMEN], { cwd: destino });
+    rmSync(join(destino, PAQUETE_RESUMEN), { force: true });
+  }
+  for (const archivo of NO_PUBLICABLES) rmSync(join(destino, archivo), { force: true });
 }
 
 /** Mismo formato que publica el corte mensual (TASK-15). */
@@ -101,13 +130,64 @@ export function descargar({ corte, carpeta, forzar }, run = ejecutar) {
 
   rmSync(raiz, { recursive: true, force: true });
   const destino = join(raiz, 'datos', elegido);
-  mkdirSync(destino, { recursive: true });
-  run('gh', ['release', 'download', `corte-${elegido}`, '--pattern', '*.json', '--dir', destino]);
-  for (const archivo of NO_PUBLICABLES) rmSync(join(destino, archivo), { force: true });
+  descargarCorte(elegido, destino, run);
   const puntero = punteroLatest(elegido, readdirSync(destino));
   writeFileSync(join(raiz, 'datos', 'latest.json'), `${JSON.stringify(puntero, null, 2)}\n`);
   console.log(`Corte ${elegido} en ${carpeta}/datos/. Edita los JSON y súbelos con:`);
   console.log('  npm run datos:preview -- <número del PR>');
+}
+
+// Lo que lee la web al generarse (las `claves` de src/modules/mapa/adapters/worker-datos): el puntero,
+// los archivos del corte y el resumen de cada municipio y departamento, si el corte lo trae.
+const ARCHIVOS_CORTE = ['corte.json', 'departamentos.json', 'municipios.json'];
+const RUTA_DATOS = /^datos\/[\w-]+(\/[\w-]+)*\.json$/;
+
+/**
+ * Copia a `carpeta` los datos que sirve un Worker de datos, con la forma de una publicación
+ * (`datos/latest.json` y `datos/<corte>/...`). `leer(ruta)` pide `ruta` al Worker y devuelve su
+ * `Response`. Un Worker de assets no se puede listar: las rutas salen del puntero y de los códigos de
+ * los listados. Un resumen que no existe (404) se omite; cualquier otro error detiene la copia.
+ */
+export async function copiarDatos(leer, carpeta, { concurrencia = 16 } = {}) {
+  const raiz = resolve(carpeta);
+  const traer = async (ruta, opcional = false) => {
+    if (!RUTA_DATOS.test(ruta)) throw new Error(`Ruta de datos no válida: ${ruta}`);
+    const respuesta = await leer(ruta);
+    if (opcional && respuesta.status === 404) return null;
+    if (!respuesta.ok)
+      throw new Error(`El Worker de datos respondió ${respuesta.status} para ${ruta}.`);
+    const texto = await respuesta.text();
+    const destino = join(raiz, ruta);
+    mkdirSync(dirname(destino), { recursive: true });
+    writeFileSync(destino, texto);
+    return texto;
+  };
+  rmSync(raiz, { recursive: true, force: true });
+  const puntero = JSON.parse(await traer('datos/latest.json'));
+  const corte = validarCorte(puntero.corte);
+  const rutas = new Set([
+    ...ARCHIVOS_CORTE.map((a) => `datos/${corte}/${a}`),
+    ...Object.values(puntero.archivos ?? {}),
+  ]);
+  const textos = new Map();
+  for (const ruta of rutas) textos.set(ruta, await traer(ruta));
+  const codigos = (archivo, lista) =>
+    (JSON.parse(textos.get(`datos/${corte}/${archivo}`))[lista] ?? []).map((x) => x.codigo);
+  const resumenes = [
+    ...codigos('municipios.json', 'municipios').map((c) => `datos/${corte}/resumen/${c}.json`),
+    ...codigos('departamentos.json', 'departamentos').map(
+      (c) => `datos/${corte}/resumen-departamento/${c}.json`,
+    ),
+  ];
+  let copiados = 0;
+  const pendientes = [...resumenes];
+  await Promise.all(
+    Array.from({ length: concurrencia }, async () => {
+      for (let ruta = pendientes.shift(); ruta; ruta = pendientes.shift())
+        if ((await traer(ruta, true)) !== null) copiados++;
+    }),
+  );
+  return { corte, archivos: rutas.size + 1, resumenes: copiados };
 }
 
 export function subirPreview({ pr, carpeta }, run = ejecutar) {

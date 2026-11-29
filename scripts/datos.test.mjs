@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   configWorkerPr,
+  copiarDatos,
   descargar,
   lanzarCorte,
   punteroLatest,
@@ -130,5 +131,68 @@ describe('subirPreview', () => {
       workers_dev: false,
       preview_urls: false,
     });
+  });
+});
+
+describe('copiarDatos', () => {
+  const corte = '2026-11';
+  const archivos = {
+    'datos/latest.json': JSON.stringify({ corte }),
+    [`datos/${corte}/corte.json`]: '{"corte":"2026-11"}',
+    [`datos/${corte}/departamentos.json`]: JSON.stringify({ departamentos: [{ codigo: '05' }] }),
+    [`datos/${corte}/municipios.json`]: JSON.stringify({
+      municipios: [{ codigo: '05001' }, { codigo: '05002' }],
+    }),
+    [`datos/${corte}/resumen/05001.json`]: '{"codigo":"05001"}',
+    [`datos/${corte}/resumen-departamento/05.json`]: '{"codigo":"05"}',
+  };
+  const worker = (extra = {}) => {
+    const todos = { ...archivos, ...extra };
+    return vi.fn(async (ruta) =>
+      ruta in todos ? new Response(todos[ruta]) : new Response('no', { status: 404 }),
+    );
+  };
+
+  it('copia el puntero, el corte y los resúmenes que existen, con la forma de una publicación', async () => {
+    const carpeta = carpetaTemporal();
+    const r = await copiarDatos(worker(), carpeta);
+    expect(r).toEqual({ corte, archivos: 4, resumenes: 2 });
+    for (const [ruta, texto] of Object.entries(archivos))
+      expect(readFileSync(join(carpeta, ruta), 'utf8')).toBe(texto);
+    // 05002 no tiene resumen: se omite.
+    expect(existsSync(join(carpeta, `datos/${corte}/resumen/05002.json`))).toBe(false);
+  });
+
+  it('también copia los archivos que lista el puntero del Release', async () => {
+    const carpeta = carpetaTemporal();
+    const extra = {
+      'datos/latest.json': JSON.stringify({
+        corte,
+        archivos: { extra: `datos/${corte}/extra.json` },
+      }),
+      [`datos/${corte}/extra.json`]: '{}',
+    };
+    const r = await copiarDatos(worker(extra), carpeta);
+    expect(r.archivos).toBe(5);
+    expect(existsSync(join(carpeta, `datos/${corte}/extra.json`))).toBe(true);
+  });
+
+  it('falla si falta un archivo del corte o el Worker responde con error', async () => {
+    const sinMunicipios = { [`datos/${corte}/municipios.json`]: undefined };
+    const leer = vi.fn(async (ruta) =>
+      ruta.endsWith('municipios.json')
+        ? new Response('', { status: 404 })
+        : worker(sinMunicipios)(ruta),
+    );
+    await expect(copiarDatos(leer, carpetaTemporal())).rejects.toThrow('404');
+    const caido = vi.fn(async () => new Response('', { status: 503 }));
+    await expect(copiarDatos(caido, carpetaTemporal())).rejects.toThrow('503');
+  });
+
+  it('no escribe fuera de la carpeta aunque el puntero lo pida', async () => {
+    const malo = {
+      'datos/latest.json': JSON.stringify({ corte, archivos: { x: 'datos/../../fuera.json' } }),
+    };
+    await expect(copiarDatos(worker(malo), carpetaTemporal())).rejects.toThrow('no válida');
   });
 });

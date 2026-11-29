@@ -8,6 +8,7 @@ import {
   CONFIG_WEB_BUILD,
   configurarApi,
   construirWeb,
+  copiarDatosPropios,
   desplegarPreview,
   desplegarProduccion,
   leerJsonc,
@@ -101,13 +102,13 @@ describe('arquitectura y configuración', () => {
 });
 
 describe('construirWeb', () => {
-  it('baja el corte y genera la web sin credenciales en su entorno', () => {
+  it('baja el corte y genera la web sin credenciales en su entorno', async () => {
     const raiz = repoWebApi();
     mkdirSync(join(raiz, 'web/dist/server'), { recursive: true });
     writeFileSync(join(raiz, CONFIG_WEB_BUILD), '{}');
     const bajar = vi.fn();
     const run = vi.fn();
-    construirWeb(base, { sitio: 'https://web', version: 'abc', raiz }, run, bajar);
+    await construirWeb(base, { sitio: 'https://web', version: 'abc', raiz }, run, bajar);
     expect(bajar).toHaveBeenCalledWith(
       expect.objectContaining({ forzar: true }),
       expect.any(Function),
@@ -120,15 +121,48 @@ describe('construirWeb', () => {
     expect(env).not.toHaveProperty('CLOUDFLARE_API_TOKEN');
   });
 
-  it('falla si el build no deja la configuración de Wrangler', () => {
-    expect(() =>
+  it('falla si el build no deja la configuración de Wrangler', async () => {
+    await expect(
       construirWeb(
         base,
         { sitio: 'https://web', version: 'abc', raiz: repoWebApi() },
         vi.fn(),
         vi.fn(),
       ),
-    ).toThrow(CONFIG_WEB_BUILD);
+    ).rejects.toThrow(CONFIG_WEB_BUILD);
+  });
+
+  it('con datos propios genera la web con los del Worker del PR, no con el Release', async () => {
+    const raiz = repoWebApi();
+    mkdirSync(join(raiz, 'web/dist/server'), { recursive: true });
+    writeFileSync(join(raiz, CONFIG_WEB_BUILD), '{}');
+    const bajar = vi.fn();
+    const copiar = vi.fn(async () => {});
+    const run = vi.fn();
+    const datos = 'ekou-elephants-datos-pr-12';
+    await construirWeb(
+      base,
+      { sitio: 'https://web', version: 'abc', raiz, datos },
+      run,
+      bajar,
+      copiar,
+    );
+    expect(bajar).not.toHaveBeenCalled();
+    const [{ servicio, carpeta }] = copiar.mock.calls[0];
+    expect(servicio).toBe(datos);
+    expect(run.mock.calls[0][2].env.EKOU_PUBLICACION).toBe(carpeta);
+  });
+
+  it('copia los datos propios y cierra el binding aunque la copia falle', async () => {
+    const cerrar = vi.fn(async () => {});
+    const leer = vi.fn(async () => new Response('', { status: 500 }));
+    const abrir = vi.fn(async () => ({ leer, cerrar }));
+    const carpeta = join(mkdtempSync(join(tmpdir(), 'elephants-propios-')), 'publicacion');
+    await expect(
+      copiarDatosPropios({ servicio: 'ekou-elephants-datos-pr-12', carpeta, raiz: '.' }, abrir),
+    ).rejects.toThrow('500');
+    expect(abrir).toHaveBeenCalledWith('ekou-elephants-datos-pr-12', '.');
+    expect(cerrar).toHaveBeenCalled();
   });
 });
 
@@ -177,6 +211,25 @@ describe('desplegarPreview con la web y la API separadas', () => {
       ]),
     );
     expect(r.apiUrl).toBe('https://pr-12-ekou-elephants-api.ekou.workers.dev/');
+    // Sin datos propios, la web se genera con el Release.
+    expect(d.build.mock.calls[0][1].datos).toBeUndefined();
+  });
+
+  it('con datos propios y la API del PR, la web se genera con esos datos', async () => {
+    const d = dobles();
+    const datos = 'ekou-elephants-datos-pr-12';
+    const env = { ...base, API_DESTINO: 'propia', DATOS_SERVICIO: datos };
+    await desplegarPreview({ ...d, env, raiz: repoWebApi() });
+    expect(d.build.mock.calls[0][1]).toMatchObject({ datos });
+
+    // Con otra API, sus datos no son los del PR: la web sigue con el Release.
+    const otra = dobles();
+    await desplegarPreview({
+      ...otra,
+      env: { ...base, API_DESTINO: 'pr-57', DATOS_SERVICIO: datos },
+      raiz: repoWebApi(),
+    });
+    expect(otra.build.mock.calls[0][1].datos).toBeUndefined();
   });
 
   it('con la API de otro PR no despliega API: usa el preview de ese PR si responde', async () => {

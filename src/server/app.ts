@@ -3,6 +3,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { ContractDataUnavailable, ContractNotFound } from '../modules/contracts/domain/contract';
 import type { AlmacenObjetos } from '../modules/mapa/adapters/worker-datos/mapa.worker-datos';
 import { CorteNoDisponible, MunicipioNoEncontrado } from '../modules/mapa/domain/mapa';
+import { AnioInvalido, DepartamentoNoEncontrado } from '../modules/mapa/domain/resumen-municipal';
 import { TerritorioNoEncontrado } from '../modules/mapa/domain/resumen-territorial';
 import { composeContracts } from './composition/contracts';
 import { componerMapa } from './composition/mapa';
@@ -34,6 +35,10 @@ export function crearApp(db: Queryable, datos: AlmacenObjetos = sinDatos) {
     if (err instanceof MunicipioNoEncontrado)
       return c.json({ error: 'municipio_no_encontrado' }, 404);
     if (err instanceof ContractNotFound) return c.json({ error: 'contract_not_found' }, 404);
+    if (err instanceof DepartamentoNoEncontrado)
+      return c.json({ error: 'departamento_no_encontrado' }, 404);
+    if (err instanceof AnioInvalido)
+      return c.json({ error: 'anio_invalido', anios: err.anios }, 400);
     if (err instanceof CorteNoDisponible || err instanceof ContractDataUnavailable) {
       console.error('Corte no disponible:', err.message); // keys and reasons only, no data
       return c.json({ error: 'corte_no_disponible' }, 503);
