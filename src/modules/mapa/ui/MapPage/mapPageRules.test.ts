@@ -132,6 +132,26 @@ describe('arrival state (decision 32, on a change of place)', () => {
     const auto = { key: '/mapa/05001', detent: 'peek', auto: true } as const;
     expect(arrivalState(auto, { ...halfNew, shown: 'peek' }, '/mapa/05001', page)).toBe(auto);
   });
+
+  it('a collapsed sheet decides the new place from its half height, without going up first', () => {
+    // 390 × 740: Antioquia arrived collapsed; tapping Bolívar keeps it collapsed while it is measured.
+    const short = { width: 390, height: 740, roomAbove: false };
+    const was = { key: '/mapa/departamento/05', detent: 'peek', auto: true } as const;
+    const peekNew = {
+      shown: 'peek',
+      isPanel: false,
+      height: 110,
+      halfHeight: 480,
+      contentKey: '/mapa/departamento/13',
+    } as const;
+    expect(arrivalState(was, peekNew, '/mapa/departamento/13', short)).toEqual({
+      key: '/mapa/departamento/13',
+      detent: 'peek',
+      auto: true,
+    });
+    // A tall screen has room at half: it goes up once, from collapsed.
+    expect(arrivalState(was, peekNew, '/mapa/departamento/13', page).detent).toBe('half');
+  });
 });
 
 describe('announcements (spec §3)', () => {

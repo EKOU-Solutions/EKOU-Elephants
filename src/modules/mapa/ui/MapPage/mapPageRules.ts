@@ -92,7 +92,8 @@ export function arrivalDetent(
   const free = freeRect({
     width,
     height,
-    sheetHeight: frame.height,
+    // The half height even while collapsed: the place never goes up to half only to come back down.
+    sheetHeight: frame.halfHeight ?? frame.height,
     isPanel: false,
     corner: false,
     roomAbove,
@@ -109,8 +110,9 @@ export interface SheetState {
 
 /**
  * Decision 32 on arrival at the place `key`: the sheet state once the sheet has measured it. A frame of
- * the previous place (it still arrives first) or a collapsed one changes nothing, so the sheet never
- * bounces through collapsed; a height the person chose is kept.
+ * the previous place (it still arrives first) changes nothing; a new place is decided from the half
+ * height it would have, even while collapsed, so the sheet moves once at most; a height the person
+ * chose is kept.
  */
 export function arrivalState(
   state: SheetState,
@@ -118,7 +120,9 @@ export function arrivalState(
   key: string,
   page: { width: number; height: number; roomAbove: boolean; country?: boolean },
 ): SheetState {
-  if (!frame || frame.contentKey !== key || frame.shown === 'peek') return state;
+  if (!frame || frame.contentKey !== key) return state;
+  // Collapsed on the same place: the person's or decision 32's own; only a new place is decided again.
+  if (frame.shown === 'peek' && state.key === key) return state;
   const detent = arrivalDetent(frame, page.width, page.height, page.roomAbove, page.country);
   if (state.key === key && (!state.auto || state.detent === detent)) return state;
   return { key, detent, auto: true };

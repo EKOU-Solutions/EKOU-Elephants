@@ -31,6 +31,8 @@ export type SheetLayout = {
 export type SheetFrame = SheetLayout & {
   /** Alto que tapa la ficha, en px (0 en el panel). */
   height: number;
+  /** Alto que tendría a media altura, aunque se vea recogida: así quien la usa decide la altura de llegada sin subirla primero (0 en el panel). */
+  halfHeight?: number;
   /** El `contentKey` con el que se midió: al cambiar de contenido, el marco anterior llega antes que el suyo. */
   contentKey?: string;
 };
@@ -140,8 +142,14 @@ export function BottomSheet({
   // Before paint, so the map under the sheet never shows a frame framed for the previous height.
   useLayoutEffect(() => {
     if (isMeasured)
-      layoutListener.current?.({ shown, isPanel, height: shownHeight, contentKey: measuredKey });
-  }, [isMeasured, shown, isPanel, shownHeight, measuredKey]);
+      layoutListener.current?.({
+        shown,
+        isPanel,
+        height: shownHeight,
+        halfHeight: isPanel ? 0 : heights.half,
+        contentKey: measuredKey,
+      });
+  }, [isMeasured, shown, isPanel, shownHeight, heights.half, measuredKey]);
 
   // Pending callbacks that outlive a run on purpose (see `arriving` and the grip click): they only
   // write refs, but must not stay behind once the sheet is gone.

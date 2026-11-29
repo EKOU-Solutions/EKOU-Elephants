@@ -41,19 +41,17 @@ export type ResumenMunicipalProps = {
   anios: number[];
   onAnioChange: (anio: number) => void;
   onReintentar?: () => void;
-  /** The cut's own year, still partial: its option says «2026 (hasta el 7 nov)». */
-  parcial?: AnioParcial;
   /** Starts with the exact-figures table open (the button opens it). */
   detalleAbierto?: boolean;
 };
 
 /**
- * True when the summary lives in the side panel (desktop): the header above already shows the year
- * selector and the figure «recibió», so the section does not say them twice.
+ * True when the summary lives in the side panel (desktop): the header above already shows the figure
+ * «recibió», so the section does not say it twice. The year selector is the map's, next to the search.
  */
 export const EnPanel = createContext(false);
 
-/** The year selector: in the panel it is in the header, under the title; in the sheet, in the section. */
+/** The year selector: the map puts it next to the search, in every view and height. */
 /** The cut's own year before its December cut: «2026 (hasta el 7 nov)» (map spec §10). */
 export interface AnioParcial {
   anio: number;
@@ -106,20 +104,16 @@ export function ResumenMunicipal({
   onAnioChange,
   onReintentar,
   detalleAbierto = false,
-  parcial,
 }: ResumenMunicipalProps) {
   const titleId = useId();
   const enPanel = useContext(EnPanel);
   const nombre = datos?.nombre ?? nombreDelLugar;
   return (
     <section className={styles.resumen} aria-labelledby={titleId}>
-      {/* In the panel the place's title and the selector are already in the header: the heading stays for screen readers. */}
+      {/* In the panel the place's title is already in the header: the heading stays for screen readers. */}
       <h2 id={titleId} className={enPanel ? styles.srOnly : undefined}>
         Gasto público{nombre ? ` de ${nombre}` : ''}
       </h2>
-      {!enPanel && anio !== undefined && anios.length > 0 ? (
-        <SelectorAnio anio={anio} anios={anios} onAnioChange={onAnioChange} parcial={parcial} />
-      ) : null}
       <p className={styles.srOnly} aria-live="polite">
         {anunciar(status, datos)}
       </p>

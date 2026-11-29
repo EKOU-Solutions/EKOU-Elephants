@@ -231,7 +231,14 @@ export function MapPage({
     detent: defaultDetent ?? 'half',
     auto: !defaultDetent,
   });
-  const detent = sheetState.key === routeKey ? sheetState.detent : 'half';
+  // While a new place is measured the sheet keeps its height (full comes down to half): it does not go
+  // up to half and back down to collapsed (decision 32 then decides from the half it would have).
+  const detent =
+    sheetState.key === routeKey
+      ? sheetState.detent
+      : sheetState.detent === 'full'
+        ? 'half'
+        : sheetState.detent;
   const setDetent = (next: Detent) => setSheetState({ key: routeKey, detent: next, auto: false });
   // The years are the same for every place: the selector keeps them while a new year is loading.
   const [summaryYears, setSummaryYears] = useState<number[]>([]);
@@ -385,7 +392,6 @@ export function MapPage({
           anios: knownYears,
           onAnioChange: onAnioChange ?? (() => {}),
           onRetry: onRetryResumen ?? (() => {}),
-          parcial: year?.parcial,
         },
         year && {
           year,
@@ -460,7 +466,8 @@ export function MapPage({
       <p className={styles.srOnly} role="status">
         {announcement}
       </p>
-      <search className={styles.search} hidden={sheetFull}>
+      {/* Always in view, also over the full sheet: the year lives here and only here. */}
+      <search className={styles.search}>
         <div className={styles.searchRow}>
           <div className={styles.searchField}>
             <Input
@@ -530,11 +537,6 @@ export function MapPage({
           header={({ shown, isPanel }) => (
             // The desktop panel is never a «full sheet» here: its body leaves the figure to this header.
             <Mostrando.Provider value={isPanel ? 'half' : shown}>
-              {/* The full sheet on a phone hides the search row: Colombia's year goes first, under the
-                  title (spec §10, sketch A); a place's summary carries its own. */}
-              {shown === 'full' && !isPanel && route.view === 'country'
-                ? yearSelector(false)
-                : null}
               {text.summary}
               {text.copy || (text.more && !isPanel) ? (
                 <div className={styles.actions}>
@@ -617,7 +619,6 @@ interface ResumenProps {
   anios: number[];
   onAnioChange: (anio: number) => void;
   onRetry: () => void;
-  parcial?: AnioParcial;
 }
 
 interface YearProps {
@@ -707,7 +708,6 @@ function resumenSheet(
         anios={r.anios}
         onAnioChange={r.onAnioChange}
         onReintentar={r.onRetry}
-        parcial={r.parcial}
       />
     ),
   };
