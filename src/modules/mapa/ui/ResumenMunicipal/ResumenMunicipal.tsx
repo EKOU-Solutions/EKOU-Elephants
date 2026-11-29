@@ -106,12 +106,11 @@ export function ResumenMunicipal({
   detalleAbierto = false,
 }: ResumenMunicipalProps) {
   const titleId = useId();
-  const enPanel = useContext(EnPanel);
   const nombre = datos?.nombre ?? nombreDelLugar;
   return (
     <section className={styles.resumen} aria-labelledby={titleId}>
-      {/* In the panel the place's title is already in the header: the heading stays for screen readers. */}
-      <h2 id={titleId} className={enPanel ? styles.srOnly : undefined}>
+      {/* The place's title is already the sheet's: the heading stays for screen readers, not as an empty band. */}
+      <h2 id={titleId} className={styles.srOnly}>
         Gasto público{nombre ? ` de ${nombre}` : ''}
       </h2>
       <p className={styles.srOnly} aria-live="polite">
@@ -279,7 +278,6 @@ function Gasto({
   onAlternar: () => void;
 }) {
   const idDetalle = useId();
-  const enPanel = useContext(EnPanel);
   // With what was received known, the bar is that 100 % and what is left uncommitted is its empty part.
   const libre = quedaLibre(g);
   const reparto = repartoPorRubro(g.rubros, libre === null ? undefined : (g.recibido ?? undefined));
@@ -310,11 +308,10 @@ function Gasto({
           message="Son las de San Andrés, Providencia y Santa Catalina como un solo departamento."
         />
       ) : null}
-      {enPanel ? null : (
-        <div className={styles.bloque}>
-          <Recibido datos={datos} nivel={nivel} />
-        </div>
-      )}
+      {/* Here also in the panel: the sheet's header no longer carries the figure (map spec, decision 45). */}
+      <div className={styles.bloque}>
+        <Recibido datos={datos} nivel={nivel} />
+      </div>
       <div className={styles.bloque}>
         <h3>Y se comprometió a gastar</h3>
         <p className={styles.cifraSecundaria}>{formatDinero(g.total.comprometido, true)}</p>

@@ -10,7 +10,7 @@
 
 **Prueba de 10 segundos:** la persona dice (1) cuánto recibió la alcaldía, (2) que casi todo se fue a inversión (o al rubro que sea), (3) que «comprometido» no es «pagado», y (4) que los contratos de SECOP son otra cosa.
 
-**Dónde vive:** en la ficha del municipio del mapa ([spec del mapa](../map/spec.md)), como sección de la ficha completa y como cifra clave en la ficha media. Mismo patrón para un departamento (mismo componente, otros datos).
+**Dónde vive:** en la ficha del municipio del mapa ([spec del mapa](../map/spec.md)), como sección de la ficha completa (en el panel de escritorio, en su cuerpo). Ya no va como cifra clave en la ficha media: hacía el encabezado tan alto que en celulares bajos la ficha perdía su altura media (decisión 45 del mapa). Mismo patrón para un departamento (mismo componente, otros datos).
 
 ## 2. Contenido y jerarquía
 

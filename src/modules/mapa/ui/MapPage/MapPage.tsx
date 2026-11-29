@@ -1,8 +1,6 @@
 import {
   type MouseEvent,
-  createContext,
   type ReactNode,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -48,11 +46,10 @@ import { MapWithLegend } from '../MapWithLegend/MapWithLegend';
 import {
   type AnioParcial,
   EnPanel,
-  Recibido,
   ResumenMunicipal,
   SelectorAnio,
 } from '../ResumenMunicipal/ResumenMunicipal';
-import { type Nivel, NIVEL } from '../ResumenMunicipal/resumenModel';
+import type { Nivel } from '../ResumenMunicipal/resumenModel';
 import { SearchResults } from '../SearchResults/SearchResults';
 import type { ResumenState } from '../useResumen';
 import styles from './MapPage.module.css';
@@ -549,12 +546,7 @@ export function MapPage({
           onLayoutChange={setSheet}
           title={titleBlock(text.kicker, text.title)}
           header={({ shown, isPanel }) => (
-            // The desktop panel is never a «full sheet» here: its body leaves the figure to this header.
-            // Only a full sheet the person asked for drops the figure: a half that shows as full because
-            // its header does not fit keeps it, or the shorter header would fit, show half, and loop.
-            <Mostrando.Provider
-              value={isPanel || (shown === 'full' && detent !== 'full') ? 'half' : shown}
-            >
+            <>
               {text.summary}
               {text.copy || (text.more && !isPanel) ? (
                 <div className={styles.actions}>
@@ -573,7 +565,7 @@ export function MapPage({
                   ) : null}
                 </div>
               ) : null}
-            </Mostrando.Provider>
+            </>
           )}
         >
           <EnPanel.Provider value={sheet?.isPanel === true}>
@@ -622,14 +614,6 @@ type Link = (next: MapRoute) => {
 
 /** «del Archipiélago de San Andrés…», «de Antioquia»: the archipelago's name takes an article. */
 const of = (name: string, code: string) => (code === ARCHIPELAGO ? `del ${name}` : `de ${name}`);
-
-/** What the sheet shows now: the key figure of the summary is for the half-height sheet only. */
-const Mostrando = createContext<'peek' | 'half' | 'full'>('half');
-
-/** In the full sheet the section below says the figure itself: it is not said twice. */
-function EnFichaMedia({ children }: { children: ReactNode }) {
-  return useContext(Mostrando) === 'full' ? null : children;
-}
 
 interface ResumenProps {
   state: ResumenState;
@@ -693,12 +677,6 @@ function resumenSheet(
   const datos = state.status === 'ready' ? state.datos : undefined;
   const asked = Number(r.anio);
   const anio = datos?.anio ?? (Number.isInteger(asked) && asked > 0 ? asked : undefined);
-  let figure: ReactNode;
-  if (datos) figure = <Recibido datos={datos} nivel={nivel} />;
-  else if (state.status === 'error')
-    // The alert with «Intentar de nuevo» is in the full sheet; here, one line that says so.
-    figure = <p role="status">El gasto de {NIVEL[nivel].entidad} no cargó por ahora.</p>;
-  else figure = <p>Buscando lo que recibió {NIVEL[nivel].entidad}…</p>;
   const c = datos?.contratado;
   const contratos =
     c === undefined || c === null ? undefined : c.contratos > 0 ? c.contratos : null;
@@ -710,10 +688,6 @@ function resumenSheet(
         {state.status === 'ready' && state.anioInvalido ? (
           <InvalidYear asked={state.anioInvalido} shown={state.datos.anio} />
         ) : null}
-        {/* In the full sheet the figure is the body's: no empty box drawing a second rule. */}
-        <EnFichaMedia>
-          <div className={styles.resumen}>{figure}</div>
-        </EnFichaMedia>
       </>
     ),
     body: (
