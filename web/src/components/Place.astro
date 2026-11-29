@@ -8,7 +8,7 @@ import { pageOutlines } from '../../../pages-site/src/lib/outlines';
 import { jsonInHtml, metadata } from '../../../pages-site/src/lib/site';
 import { MapIsland } from '../islands/MapIsland';
 import { toPageMap } from '../lib/pageMap';
-import { loadPageYearMap } from '../lib/pageYear';
+import { loadPageResumen, loadPageYearMap } from '../lib/pageYear';
 
 interface Props {
   route: MapRoute;
@@ -19,6 +19,7 @@ const { map, site } = await loadSite();
 // The metadata describe the whole window; the screen opens on the default year (spec §10).
 const meta = metadata(map, route, site);
 const yearMap = await loadPageYearMap();
+const resumen = await loadPageResumen(route, yearMap.data.departments.anio);
 // Only this page's outlines, compact: the island never draws from the raw topology. As one JSON
 // string: Astro's own prop format tags every value and doubles the weight.
 const pageMap = toPageMap(pageOutlines(yearMap, route), route);
@@ -40,6 +41,6 @@ const pageMap = toPageMap(pageOutlines(yearMap, route), route);
     <script type="application/ld+json" is:inline set:html={jsonInHtml(meta.jsonLd)} />
   </head>
   <body>
-    <div id="root"><MapIsland client:load route={route} map={JSON.stringify(pageMap)} /></div>
+    <div id="root"><MapIsland client:load route={route} map={JSON.stringify(pageMap)} resumen={resumen && JSON.stringify(resumen)} /></div>
   </body>
 </html>

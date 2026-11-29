@@ -19,13 +19,24 @@ import {
   parseRoute,
   partialYear,
 } from '../../../src/modules/mapa/ui/mapModel';
-import { parseAnio, useResumen } from '../../../src/modules/mapa/ui/useResumen';
+import type { ResumenMunicipalDatos } from '../../../src/modules/mapa/domain/resumen-municipal';
+import {
+  parseAnio,
+  type ResumenState,
+  useResumen,
+} from '../../../src/modules/mapa/ui/useResumen';
+
+// A route with no summary: `useResumen` asks nothing while the page's own summary is on screen.
+const COUNTRY: MapRoute = { view: 'country' };
 
 export interface MapIslandProps {
   route: MapRoute;
   /** The page's own data (ADR-0004 point 4): every figure of its year, only this page's outlines,
    * as the JSON of a `PageMap`. */
   map: string;
+  /** The place's spending summary for the page's year (`ResumenMunicipalDatos` as JSON), when the
+   * publication has it: the sheet opens with it instead of «Cargando el resumen». */
+  resumen?: string;
 }
 
 /**
@@ -35,8 +46,15 @@ export interface MapIslandProps {
  * has loaded, when the browser is idle, or sooner when the person shows intent (pointer, wheel,
  * keyboard or focus), navigates or asks for another year (`?anio=`, spec §10).
  */
-export function MapIsland({ route: initialRoute, map: pageJson }: MapIslandProps) {
+export function MapIsland({
+  route: initialRoute,
+  map: pageJson,
+  resumen: resumenJson,
+}: MapIslandProps) {
   const [page] = useState(() => fromPageMap(JSON.parse(pageJson) as PageMap));
+  const [pageResumen] = useState(() =>
+    resumenJson ? (JSON.parse(resumenJson) as ResumenMunicipalDatos) : undefined,
+  );
   const pageAnio = page.data.departments.anio;
   const [hydrated, setHydrated] = useState(false);
   const [route, setRoute] = useState(initialRoute);
@@ -51,7 +69,17 @@ export function MapIsland({ route: initialRoute, map: pageJson }: MapIslandProps
   );
   const [resumenAttempt, setResumenAttempt] = useState(0);
   const year = useMemo(() => mapYearOf(shown, anio), [shown, anio]);
-  const resumen = useResumen(route, year ? String(year.anio) : anio, resumenAttempt);
+  const resumenAnio = year ? String(year.anio) : anio;
+  // The page's own summary while the place and the year are the page's: nothing to ask the API.
+  const ownResumen =
+    pageResumen !== undefined &&
+    resumenAttempt === 0 &&
+    (route.view === 'municipality' || route.view === 'department') &&
+    route.code === pageResumen.codigo &&
+    resumenAnio === String(pageResumen.anio);
+  const asked = useResumen(ownResumen ? COUNTRY : route, resumenAnio, resumenAttempt);
+  const resumen: ResumenState =
+    ownResumen && pageResumen ? { status: 'ready', datos: pageResumen } : asked;
 
   // The whole country (window counts) and each year's counts, read once each.
   const base = useRef<Promise<PreparedMap> | undefined>(undefined);
@@ -230,7 +258,9 @@ export function MapIsland({ route: initialRoute, map: pageJson }: MapIslandProps
         anio={anio}
         onAnioChange={changeAnio}
         onRetryResumen={() => setResumenAttempt((n) => n + 1)}
-        prerendered={!hydrated}
+        // The page's own map frames only its place: it stays the static one (CSS only) until the
+        // whole country is read, so the map changes once, never to a half-drawn interactive one.
+        prerendered={!hydrated || shown === page}
       />
     </div>
   );
