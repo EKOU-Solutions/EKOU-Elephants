@@ -214,6 +214,8 @@ export function MapPage({
   const [query, setQuery] = useState(defaultQuery);
   const [announcement, setAnnouncement] = useState('');
   const [sheet, setSheet] = useState<SheetFrame>();
+  // Room under the crumbs (page height minus their bottom edge), measured with the page.
+  const [crumbsRoom, setCrumbsRoom] = useState(Number.POSITIVE_INFINITY);
   // Decision 35: the desktop panel's width, which the person drags; kept in this browser only.
   const [panelWidth, setPanelWidthState] = useState(readPanelWidth);
   const setPanelWidth = (width: number) => {
@@ -266,6 +268,15 @@ export function MapPage({
     };
     setSheetState((s) => arrivalState(s, sheet, routeKey, box));
   }, [sheet, routeKey, roomAbove, route.view]);
+
+  // Measured only while the crumbs show: hidden, they have no box, and the last room still holds.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new sheet frame or place re-measures
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    const nav = crumbsRef.current;
+    if (!page || !nav || nav.hidden) return;
+    setCrumbsRoom(page.clientHeight - (nav.offsetTop + nav.offsetHeight));
+  }, [sheet, routeKey]);
 
   const announce = (text: string) => {
     clearTimeout(announceTimer.current);
@@ -424,6 +435,10 @@ export function MapPage({
     : pageStyle;
   const found = searchPlaces(map, query);
   const sheetFull = sheet?.shown === 'full' && !sheet.isPanel;
+  // A tall half sheet on a short phone reaches the crumbs: they hide, as under the full sheet, instead
+  // of peeking cut above its edge.
+  const crumbsCovered =
+    sheetFull || (sheet !== undefined && !sheet.isPanel && sheet.height > crumbsRoom);
   // The results (or the 2-letter hint) cover the zoom: it hides while they are open (validation, item 10).
   const searchOpen = query.trim().length > 0;
   // The year selector: in every view when the cut has years (spec §10); without them, only where a
@@ -500,7 +515,7 @@ export function MapPage({
         />
       </search>
       {crumbs.length ? (
-        <nav ref={crumbsRef} className={styles.crumbs} aria-label="Volver" hidden={sheetFull}>
+        <nav ref={crumbsRef} className={styles.crumbs} aria-label="Volver" hidden={crumbsCovered}>
           {crumbs.map((c) => (
             <Button
               key={c.key}
@@ -536,7 +551,11 @@ export function MapPage({
           title={titleBlock(text.kicker, text.title)}
           header={({ shown, isPanel }) => (
             // The desktop panel is never a «full sheet» here: its body leaves the figure to this header.
-            <Mostrando.Provider value={isPanel ? 'half' : shown}>
+            // Only a full sheet the person asked for drops the figure: a half that shows as full because
+            // its header does not fit keeps it, or the shorter header would fit, show half, and loop.
+            <Mostrando.Provider
+              value={isPanel || (shown === 'full' && detent !== 'full') ? 'half' : shown}
+            >
               {text.summary}
               {text.copy || (text.more && !isPanel) ? (
                 <div className={styles.actions}>

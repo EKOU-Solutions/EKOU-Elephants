@@ -77,6 +77,9 @@
 .sheetArea {
   position: absolute;
   inset: 0;
+  /* Over the crumbs (same layer, later in the page): a tall half sheet on a short phone covers them
+     instead of showing them on top of its header. The search row (2) stays above. */
+  z-index: 1;
   pointer-events: none;
 }
 
