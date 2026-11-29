@@ -175,7 +175,9 @@ export function BottomSheet({
     const layer = layerRef.current;
     const titleBox = titleRef.current;
     const head = headRef.current;
-    if (!layer || !titleBox || !head) return;
+    // The generated page lays the sheet out in its own column (CSS only): a measure there is not the
+    // sheet's, and the map would frame for it first. It measures when the page turns interactive.
+    if (!layer || !titleBox || !head || prerendered) return;
     const measure = () => {
       const measured = measureHeights(
         layer.clientHeight,
@@ -192,7 +194,7 @@ export function BottomSheet({
     observer.observe(layer);
     observer.observe(head);
     return () => observer.disconnect();
-  }, [contentKey]);
+  }, [contentKey, prerendered]);
 
   // Runs before the browser blurs a newly inert element, so focus can still be moved to the grip.
   useLayoutEffect(() => {

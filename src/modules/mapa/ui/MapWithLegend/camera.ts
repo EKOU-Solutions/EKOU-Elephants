@@ -98,19 +98,21 @@ export interface FreeInsets {
 export function freeInsets(
   corner: boolean,
   roomAbove: boolean,
+  crumbs = true,
 ): Record<'phone' | 'panel', FreeInsets> {
   const left = leftMargin(corner);
   const above = roomAbove ? LABEL_ROOM : 0;
   return {
     phone: {
-      top: PHONE_TOP + above,
+      // As `freeRect`: Colombia has no crumbs row, so its free area starts under the search (decision 39).
+      top: topMargin(false, crumbs) + above,
       left,
       right: ZOOM_COLUMN,
       bottom: SHEET_GAP,
       minHeight: MIN_HEIGHT,
     },
     panel: {
-      top: PANEL_TOP + above,
+      top: topMargin(true, crumbs) + above,
       left,
       right: PANEL_WIDTH + ZOOM_COLUMN,
       bottom: EDGE,

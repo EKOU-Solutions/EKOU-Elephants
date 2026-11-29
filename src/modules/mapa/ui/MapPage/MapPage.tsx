@@ -226,11 +226,15 @@ export function MapPage({
     }
   };
   // The height belongs to a place: a new place starts over (half, or collapsed on a short screen).
-  const [sheetState, setSheetState] = useState<SheetState>({
-    key: defaultDetent ? routeKey : '',
-    detent: defaultDetent ?? 'half',
-    auto: !defaultDetent,
-  });
+  // Colombia starts collapsed, as decision 32 leaves it and as the generated page draws it: starting at
+  // half made the sheet show full for a frame (its header does not fit) and the map jump twice.
+  const [sheetState, setSheetState] = useState<SheetState>(() =>
+    defaultDetent
+      ? { key: routeKey, detent: defaultDetent, auto: false }
+      : route.view === 'country'
+        ? { key: routeKey, detent: 'peek', auto: true }
+        : { key: '', detent: 'half', auto: true },
+  );
   const detent = sheetState.key === routeKey ? sheetState.detent : travelDetent(sheetState);
   const setDetent = (next: Detent) => setSheetState({ key: routeKey, detent: next, auto: false });
   // The years are the same for every place: the selector keeps them while a new year is loading.
@@ -425,7 +429,7 @@ export function MapPage({
 
   // Decision 32 in the generated page (arrivalDetent's free area): the sheet arrives collapsed unless
   // the map keeps MIN_FREE_MAP px free over it at half height. CSS alone: the map's minimum height.
-  const { phone } = freeInsets(false, roomAbove);
+  const { phone } = freeInsets(false, roomAbove, route.view !== 'country');
   const style = prerendered
     ? { ...pageStyle, '--static-map-min': `${phone.top + MIN_FREE_MAP + phone.bottom}px` }
     : pageStyle;
