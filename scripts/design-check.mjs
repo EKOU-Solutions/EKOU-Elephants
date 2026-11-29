@@ -112,7 +112,10 @@ export function summarize(results) {
 }
 
 function run(command, args) {
-  const { status } = spawnSync(command, args, { stdio: ['ignore', 'ignore', 'inherit'] });
+  const { status } = spawnSync(command, args, {
+    stdio: ['ignore', 'ignore', 'inherit'],
+    shell: process.platform === 'win32', // npx is npx.cmd on Windows
+  });
   if (status !== 0) throw new Error(`Falló: ${command} ${args.join(' ')}`);
 }
 
