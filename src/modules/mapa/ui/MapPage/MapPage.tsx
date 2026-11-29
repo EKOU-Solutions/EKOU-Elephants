@@ -466,8 +466,8 @@ export function MapPage({
       <p className={styles.srOnly} role="status">
         {announcement}
       </p>
-      {/* Always in view, also over the full sheet: the year lives here and only here. */}
-      <search className={styles.search}>
+      {/* The year lives here and only here; the full sheet on a phone covers it (decision 43). */}
+      <search className={styles.search} hidden={sheetFull}>
         <div className={styles.searchRow}>
           <div className={styles.searchField}>
             <Input

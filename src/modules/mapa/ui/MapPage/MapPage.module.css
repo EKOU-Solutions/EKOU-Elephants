@@ -72,11 +72,11 @@
   display: none;
 }
 
-/* Phone: the full sheet stops under the search row, so the year stays in one place, next to the search
-   (2026-11-29, replaces decision 38). Only the sheet takes taps; the rest goes to the map. */
+/* Phone: the full sheet covers the search row too, as a place's detail page in map apps (decision 43,
+   back to 38). Only the sheet takes taps; the rest goes to the map. */
 .sheetArea {
   position: absolute;
-  inset: calc(var(--el-space-12) * 2 + var(--el-control-height)) 0 0;
+  inset: 0;
   pointer-events: none;
 }
 
