@@ -137,6 +137,24 @@
   font-size: 13px;
 }
 
+/* Docs pages at 320 px: inline code, prompt examples and table cells wrap instead of overflowing. */
+.sbdocs-content :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sbdocs-content pre,
+.sbdocs-content pre code,
+.sbdocs-content pre span,
+.sbdocs-content [class*="language-"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sbdocs-content table:not(.sb-el-table, .el-table, .docblock-argstable) :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
 .sb-el-spacing {
   list-style: none;
   padding: 0;
@@ -241,24 +259,6 @@
     grid-template-columns: 1fr;
     gap: 4px;
   }
-}
-
-/* Docs pages at 320 px: inline code, prompt examples and table cells wrap instead of overflowing. */
-.sbdocs-content :not(pre) > code {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.sbdocs-content pre,
-.sbdocs-content pre code,
-.sbdocs-content pre span,
-.sbdocs-content [class*="language-"] {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.sbdocs-content table:not(.sb-el-table, .el-table, .docblock-argstable) :is(th, td) {
-  overflow-wrap: anywhere;
 }
 
 /* Storybook's dark docs theme stripes every other table row (#454c54); our muted text and links fail on it.
