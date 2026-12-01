@@ -20,6 +20,35 @@ with unidos as (
     )
 ),
 
+-- S09: municipio de los departamentos que solo tienen uno (Bogotá D.C.).
+unico_municipio as (
+    select cod_dpto, any_value(cod_mpio) as cod_mpio
+    from {{ ref('stg_divipola') }}
+    group by cod_dpto
+    having count(*) = 1
+),
+
+completados as (
+    select
+        -- S06: el año sale de la fecha efectiva (la corregida, si hay una propuesta).
+        u.* replace (
+            year(coalesce(u.fecha_firma_corregida_propuesta, u.fecha_firma)) as anio_firma
+        ),
+        coalesce(u.fecha_firma_corregida_propuesta, u.fecha_firma) as fecha_firma_efectiva,
+        u.cod_mpio_sede as cod_mpio_sede_declarada,
+        um.cod_mpio as cod_mpio_sede_unico,
+        s2.cod_mpio as cod_mpio_sede_secop_ii,
+        s1.cod_mpio as cod_mpio_sede_secop_i
+    from unidos as u
+    left join unico_municipio as um on um.cod_dpto = u.cod_dpto_sede
+    left join {{ ref('int_sedes_entidad') }} as s2
+        on s2.fuente = 'secop_ii'
+        and s2.nit_entidad = u.nit_entidad and s2.cod_dpto = u.cod_dpto_sede
+    left join {{ ref('int_sedes_entidad') }} as s1
+        on s1.fuente = 'secop_i'
+        and s1.nit_entidad = u.nit_entidad and s1.cod_dpto = u.cod_dpto_sede
+),
+
 con_reglas as (
     select
         u.*,
@@ -27,7 +56,7 @@ con_reglas as (
         {{ alerta_valor('u.valor_actual', 'u.valor_inicial', 'u.modalidad', 's.smmlv') }}
             as alerta_valor,
         {{ valor_corregido('u.valor_actual', 'u.valor_inicial') }} as valor_corregido_propuesto
-    from unidos as u
+    from completados as u
     left join {{ ref('smmlv') }} as s on s.anio = u.anio_firma
 )
 
@@ -41,14 +70,31 @@ select
     nombre_entidad,
     nivel_entidad,
     cod_dpto_sede,
-    cod_mpio_sede,
+    -- S09: sede completada. Cuando la ciudad viene vacía se toma, en orden: el único municipio
+    -- del departamento, o el único municipio que la misma entidad (NIT) declara en ese
+    -- departamento en SECOP II o en SECOP I. Sirve para análisis por entidad.
+    coalesce(
+        cod_mpio_sede_declarada,
+        cod_mpio_sede_unico,
+        cod_mpio_sede_secop_ii,
+        cod_mpio_sede_secop_i
+    ) as cod_mpio_sede,
+    case
+        when cod_mpio_sede_declarada is not null then 'declarada'
+        when cod_mpio_sede_unico is not null then 'departamento_un_municipio'
+        when cod_mpio_sede_secop_ii is not null then 'misma_entidad_secop_ii'
+        when cod_mpio_sede_secop_i is not null then 'misma_entidad_secop_i'
+        else 'sin_vincular'
+    end as fuente_sede,
+    cod_mpio_sede_declarada,
 
     -- S08: ubicación de ejecución en cascada. La confianza decide si se pinta en el mapa
-    -- municipal (alta, media_alta, media) o solo en el departamental.
+    -- municipal (alta, media_alta, media) o solo en el departamental. Solo usa la sede
+    -- declarada: una sede inferida no cambia la confianza de la ubicación.
     case
         when n_municipios_ejecucion = 1 and not ubicacion_ambigua then cod_mpio_ubicacion
         when cod_mpio_ubicacion is null and coalesce(n_municipios_ejecucion, 0) = 0
-            and nivel_entidad = 'municipal' then cod_mpio_sede
+            and nivel_entidad = 'municipal' then cod_mpio_sede_declarada
     end as cod_mpio_ejecucion,
     coalesce(
         cod_dpto_ubicacion,
@@ -58,18 +104,18 @@ select
     case
         when n_municipios_ejecucion > 1 then 'varios_municipios'
         when n_municipios_ejecucion = 1 and ubicacion_ambigua then 'ubicacion_ambigua'
-        when n_municipios_ejecucion = 1 and cod_mpio_ubicacion = cod_mpio_sede
+        when n_municipios_ejecucion = 1 and cod_mpio_ubicacion = cod_mpio_sede_declarada
             then 'ubicacion_igual_sede'
         when n_municipios_ejecucion = 1 then 'ubicacion_distinta_sede'
-        when nivel_entidad = 'municipal' and cod_mpio_sede is not null then 'sede_alcaldia'
+        when nivel_entidad = 'municipal' and cod_mpio_sede_declarada is not null then 'sede_alcaldia'
         else 'sin_ubicacion'
     end as fuente_ubicacion,
     case
         when n_municipios_ejecucion = 1 and not ubicacion_ambigua then
             case
-                when nivel_entidad = 'municipal' and cod_mpio_ubicacion = cod_mpio_sede
+                when nivel_entidad = 'municipal' and cod_mpio_ubicacion = cod_mpio_sede_declarada
                     then 'alta'
-                when cod_mpio_sede is null or cod_mpio_ubicacion <> cod_mpio_sede
+                when cod_mpio_sede_declarada is null or cod_mpio_ubicacion <> cod_mpio_sede_declarada
                     then 'media_alta'
                 -- Entidades departamentales o nacionales que repiten su sede: puede ser un
                 -- valor por defecto (N7).
@@ -80,7 +126,7 @@ select
             end
         when n_municipios_ejecucion > 1 then 'departamental'
         when coalesce(n_municipios_ejecucion, 0) = 0
-            and nivel_entidad = 'municipal' and cod_mpio_sede is not null
+            and nivel_entidad = 'municipal' and cod_mpio_sede_declarada is not null
             then 'media'
         else 'ninguna'
     end as confianza_ubicacion,
@@ -103,7 +149,10 @@ select
     respuestas_al_proceso,
     proveedores_unicos_con_respuesta,
 
+    -- S06: fecha_firma es el dato de origen; la efectiva usa la corrección propuesta.
     fecha_firma,
+    fecha_firma_corregida_propuesta,
+    fecha_firma_efectiva,
     anio_firma,
     fecha_inicio,
     fecha_fin,
@@ -134,7 +183,7 @@ select
     estado_origen,
     estado_ejecucion,
     -- S14: SECOP II tarda días en cargar; SECOP I, hasta dos meses.
-    fecha_firma >= {{ fecha_corte() }} - case fuente when 'secop_i' then interval 2 month
+    fecha_firma_efectiva >= {{ fecha_corte() }} - case fuente when 'secop_i' then interval 2 month
         else interval 1 month end as mes_provisional,
     duplicado_en_origen
 from con_reglas

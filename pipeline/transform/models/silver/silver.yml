@@ -26,6 +26,44 @@ models:
               arguments:
                 to: ref('stg_divipola')
                 field: cod_mpio
+      - name: cod_mpio_sede
+        description: >
+          Municipio de la sede de la entidad (regla S09). Es el declarado en el origen o, si
+          la ciudad viene vacía, el que se completa con las reglas de `fuente_sede`.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_divipola')
+                field: cod_mpio
+      - name: fuente_sede
+        description: >
+          De dónde sale `cod_mpio_sede`: declarada en el origen; único municipio del
+          departamento (Bogotá D.C.); único municipio que la misma entidad (NIT) declara en ese
+          departamento en SECOP II o en SECOP I; o sin vincular.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - declarada
+                  - departamento_un_municipio
+                  - misma_entidad_secop_ii
+                  - misma_entidad_secop_i
+                  - sin_vincular
+      - name: cod_mpio_sede_declarada
+        description: >
+          Sede tal como la declara el origen. Es la única que usa la confianza de la ubicación
+          (regla S08): una sede inferida no cambia qué contratos entran al mapa.
+      - name: fecha_firma
+        description: Fecha de firma tal como viene en el origen. Nunca se reemplaza.
+      - name: fecha_firma_corregida_propuesta
+        description: >
+          Solo en SECOP I, cuando la firma es posterior al corte (regla S06): la misma fecha con
+          el año del `uid`, si deja de ser futura y queda a un año o menos de la fecha de cargue.
+      - name: fecha_firma_efectiva
+        description: >
+          La fecha corregida propuesta si existe; si no, la de origen. De ella salen
+          `anio_firma` y el filtro de fechas futuras del mapa.
       - name: confianza_ubicacion
         description: >
           alta, media_alta y media se pintan en el mapa municipal; departamental y baja solo

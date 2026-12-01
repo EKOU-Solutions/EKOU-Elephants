@@ -16,7 +16,8 @@ def _warehouse(path: Path, corte: str = "2026-11") -> None:
         conn.execute(
             f"""create table calidad_corte as select 'secop_ii' as fuente, '{corte}' as corte,
             10 as contratos, 0.875 as pct_en_mapa_municipal, 0.05 as pct_sin_ubicacion,
-            1 as alertas_error_magnitud, 0 as contratos_firma_futura"""
+            1 as alertas_error_magnitud, 2 as contratos_firma_futura,
+            1 as fechas_firma_con_correccion_propuesta, 0.0625 as pct_sede_sin_vincular"""
         )
 
 
@@ -41,7 +42,9 @@ def test_export_writes_open_files(
         "resumen.md",
     ]
     assert pq.read_table(out / "contratos.parquet").num_rows == 1
-    assert "| secop_ii | 10 | 87.50% | 5.00% | 1 | 0 |" in (out / "resumen.md").read_text("utf-8")
+    assert "| secop_ii | 10 | 87.50% | 5.00% | 1 | 2 | 1 | 6.25% |" in (
+        out / "resumen.md"
+    ).read_text("utf-8")
     assert json.loads((out / "mapa_municipios.json").read_text("utf-8")) == [
         {"cod_mpio": "05001", "contratos": 3}
     ]

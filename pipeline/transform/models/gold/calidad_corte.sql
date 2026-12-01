@@ -16,7 +16,13 @@ select
         as pct_solo_departamento,
     count(*) filter (where confianza_ubicacion = 'baja') / count(*) as pct_ubicacion_baja,
     count(*) filter (where confianza_ubicacion = 'ninguna') / count(*) as pct_sin_ubicacion,
+
+    -- Sede de la entidad (S09): declarada en el origen o completada con otra regla
     count(*) filter (where cod_mpio_sede is null) / count(*) as pct_sede_sin_vincular,
+    count(*) filter (where cod_mpio_sede_declarada is null) / count(*)
+        as pct_sede_declarada_sin_vincular,
+    count(*) filter (where fuente_sede not in ('declarada', 'sin_vincular')) / count(*)
+        as pct_sede_inferida,
 
     -- Valores (S03, S04)
     count(*) filter (where valor_actual is null) as contratos_sin_valor,
@@ -37,6 +43,8 @@ select
 
     -- Fechas
     count(*) filter (where fecha_firma > last_day({{ fecha_corte() }})) as contratos_firma_futura,
+    count(*) filter (where fecha_firma_corregida_propuesta is not null)
+        as fechas_firma_con_correccion_propuesta,
     count(*) filter (where mes_provisional) as contratos_mes_provisional
 from {{ ref('contratos') }}
 group by fuente

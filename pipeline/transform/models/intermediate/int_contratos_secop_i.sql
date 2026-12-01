@@ -60,6 +60,8 @@ select
     cast(null as integer) as proveedores_unicos_con_respuesta,
 
     c.fecha_firma,
+    {{ fecha_firma_corregida('c.fecha_firma', 'c.uid', 'c.fecha_cargue') }}
+        as fecha_firma_corregida_propuesta,
     year(c.fecha_firma) as anio_firma,
     c.fecha_inicio,
     c.fecha_fin,
