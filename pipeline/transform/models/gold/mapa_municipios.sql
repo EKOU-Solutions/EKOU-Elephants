@@ -9,7 +9,7 @@ with territorializados as (
         and estado_ejecucion not in ('antes_de_firma', 'cancelado')
         and anio_firma is not null
         -- Fechas de firma posteriores al corte son errores de digitación en origen (hasta 2099).
-        and fecha_firma <= last_day({{ fecha_corte() }})
+        and fecha_firma_efectiva <= last_day({{ fecha_corte() }})
 )
 
 select

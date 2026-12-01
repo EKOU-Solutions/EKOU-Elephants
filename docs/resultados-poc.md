@@ -113,7 +113,7 @@ Regla general: **un dato malo se marca y se excluye de las sumas, nunca se borra
 | Valores imposibles que el proceso de origen repite (hasta $39.251 billones, más de 20 veces el PIB) | 7 | Techo de $50 billones por contrato: `error_magnitud`. Solo estos 7 sumaban $61.177 billones |
 | "Mínimas cuantías" de más de 10 veces su tope legal (una de $25 billones con objeto "PRUEBA") | 112 | `revisar_magnitud`: fuera de las sumas, porque no se sabe si está mal el valor o la modalidad |
 | Duraciones imposibles en SECOP II Procesos (hasta 915 M de días o 333 M de meses) | 326 procesos | Duraciones de más de 100 años dejan `fecha_fin_original` vacía. Antes de la regla, tumbaban todo el corte |
-| Fechas de firma futuras en SECOP I (años 2075 a 2099; por ejemplo, firma en 2096 y cargue en SECOP en 2021) | 24 | Quedan en silver con la fecha de origen, se cuentan en `calidad_corte` y no entran al mapa |
+| Fechas de firma futuras en SECOP I (años 2075 a 2099; por ejemplo, firma en 2096 y cargue en SECOP en 2021) | 24 | `fecha_firma` conserva el origen. En 23 se propone `fecha_firma_corregida_propuesta` con el año del `uid` y entran al mapa en ese año si tienen ubicación; el otro es una fecha real del mes siguiente al corte. Se cuentan en `calidad_corte` (TASK-16) |
 | Filas repetidas en origen | 111.402 | Se conserva la versión más reciente por llave de negocio |
 | `valor_pagado = 0` significa "no reportado", no "no pagado" | 49 % de los contratos de SECOP II no reportan pago | Se publica siempre con su cobertura (`pago_reportado`) |
 
@@ -124,7 +124,7 @@ Regla general: **un dato malo se marca y se excluye de las sumas, nunca se borra
 - **Velocidad de la API sin App Token:** ~1.000 filas por segundo por conexión. Las particiones grandes (1 a 1,9 M de filas) marcan el tiempo total.
 - **Recursos de la máquina:** la transformación necesita ~6 GB de memoria y hasta 20 GB de disco temporal. En un runner estándar de GitHub Actions (16 GB de RAM y ~14 GB de disco libre) hay que bajar `EKOU_DUCKDB_TEMP` o usar un runner más grande.
 - **SECOP I no tiene ubicación de alta confianza:** solo trae el nombre del municipio, así que el mapa mezcla la ubicación exacta de SECOP II con la aproximada de SECOP I. El campo `participacion_confianza_alta` lo deja visible.
-- **El 21,3 % de las sedes de SECOP II no se vinculan a DIVIPOLA:** no afecta el mapa, que usa el lugar de ejecución, pero sí los análisis por entidad. Faltan alias de nombres de ciudades.
+- **El 21,3 % de las sedes de SECOP II no se vinculaban a DIVIPOLA.** Casi todo era ciudad vacía en el origen ("No Definido"), no alias faltantes. Desde TASK-16 la sede se completa con `fuente_sede` y queda sin vincular el 5,1 %; la sede declarada sigue en 21,2 %. No afecta el mapa, que usa el lugar de ejecución y la sede declarada.
 - **Las reglas de normalización de nombres** (alias de municipios y departamentos) se mantienen a mano mientras SECOP no publique el código DANE.
 
 **Lo que falta construir**
@@ -136,8 +136,8 @@ Regla general: **un dato malo se marca y se excluye de las sumas, nunca se borra
 | 3 | Publicar gold como archivos (GeoJSON, Parquet y CSV con `datapackage.json`) | La app y las comunidades consumen archivos, no la base DuckDB |
 | 4 | Fijar los umbrales de las compuertas de calidad (por ejemplo, % mínimo de contratos ubicados) y comparar contra el corte anterior | Hoy el corte se detiene si falla una prueba, pero no si la cobertura cae |
 | 5 | Agregar el Marco Geoestadístico Nacional (MGN) del DANE | Polígonos de los municipios para dibujar el mapa |
-| 6 | Proponer una fecha de firma corregida para las fechas futuras, con el año del `uid` y la fecha de cargue en SECOP | Hoy esos 24 contratos quedan fuera del mapa; casi siempre el año real se puede recuperar sin reemplazar el dato de origen |
-| 7 | Ampliar los alias de ciudades de las sedes | Bajar el 21,3 % de sedes sin vincular |
+| 6 | ~~Proponer una fecha de firma corregida para las fechas futuras, con el año del `uid` y la fecha de cargue en SECOP~~ Hecho en TASK-16 | 23 de los 24 contratos tienen fecha propuesta; 9 de ellos tienen ubicación y entran al mapa. No se corrigen las fechas de inicio y fin, así que su estado de ejecución puede quedar en `sin_iniciar` |
+| 7 | ~~Ampliar los alias de ciudades de las sedes~~ Hecho en TASK-16 | 25 alias nuevos y sede completada: SECOP II baja de 21,3 % a 5,1 % sin vincular y SECOP I de 1,6 % a 0,02 %. Los alias también reconocen el lugar de ejecución de 88.740 contratos de SECOP I, que pasa de 88,3 % a 90,3 % en el mapa municipal. Pendiente: si la sede completada alimentara la confianza de la ubicación, unos 75.000 contratos de SECOP II pasarían de media alta a baja y saldrían del mapa |
 | 8 | Validar las reglas con TASK-07 (#8, alertas) y TASK-08 (#9, datos personales) | Las reglas de silver alimentan esas tareas |
 
 ## 6. Cómo reproducirlo

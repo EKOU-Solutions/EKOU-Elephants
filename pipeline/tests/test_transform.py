@@ -1,6 +1,7 @@
 """Prueba de integración: dbt construye silver y gold sobre un bronze mínimo de ejemplo."""
 
 import csv
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -24,6 +25,8 @@ FILAS: dict[str, list[dict[str, str]]] = {
             "cod_mpio": "76001",
             "nom_mpio": "SANTIAGO DE CALI",
         },
+        {"cod_dpto": "73", "dpto": "TOLIMA", "cod_mpio": "73268", "nom_mpio": "ESPINAL"},
+        # Arauca queda con un solo municipio en esta fixture, como Bogotá D.C. en DIVIPOLA.
         {"cod_dpto": "81", "dpto": "ARAUCA", "cod_mpio": "81001", "nom_mpio": "ARAUCA"},
     ],
     "cuipo_gastos": [
@@ -204,6 +207,102 @@ FILAS: dict[str, list[dict[str, str]]] = {
             "proveedor_adjudicado": "OPERADOR S.A.S.",
             "valor_del_contrato": "39251534400000000",
         },
+        {  # sede sin ciudad: la misma gobernación declara Medellín en CO1.PCCNTR.1
+            "id_contrato": "CO1.PCCNTR.5",
+            "proceso_de_compra": "CO1.BDOS.5",
+            "nombre_entidad": "DEPARTAMENTO DE ANTIOQUIA",
+            "nit_entidad": "890900286",
+            "departamento": "Antioquia",
+            "ciudad": "No Definido",
+            "tipo_de_contrato": "Suministro",
+            "modalidad_de_contratacion": "Contratación directa",
+            "estado_contrato": "En ejecución",
+            "fecha_de_firma": "2025-07-01T00:00:00.000",
+            "tipodocproveedor": "NIT",
+            "documento_proveedor": "900654321",
+            "proveedor_adjudicado": "SUMINISTROS S.A.S.",
+            "valor_del_contrato": "1000000",
+        },
+        {  # sede sin ciudad en un departamento con un solo municipio
+            "id_contrato": "CO1.PCCNTR.6",
+            "proceso_de_compra": "CO1.BDOS.6",
+            "nombre_entidad": "INSTITUTO DE ARAUCA",
+            "nit_entidad": "800100200",
+            "departamento": "Arauca",
+            "ciudad": "No Definido",
+            "tipo_de_contrato": "Suministro",
+            "modalidad_de_contratacion": "Contratación directa",
+            "estado_contrato": "En ejecución",
+            "fecha_de_firma": "2025-07-01T00:00:00.000",
+            "tipodocproveedor": "NIT",
+            "documento_proveedor": "900654321",
+            "proveedor_adjudicado": "SUMINISTROS S.A.S.",
+            "valor_del_contrato": "1000000",
+        },
+        {  # la misma entidad declara dos ciudades: no se sabe cuál es la sede
+            "id_contrato": "CO1.PCCNTR.7",
+            "proceso_de_compra": "CO1.BDOS.7",
+            "nombre_entidad": "INSTITUTO REGIONAL",
+            "nit_entidad": "800300400",
+            "departamento": "Antioquia",
+            "ciudad": "Medellín",
+            "tipo_de_contrato": "Suministro",
+            "modalidad_de_contratacion": "Contratación directa",
+            "estado_contrato": "En ejecución",
+            "fecha_de_firma": "2025-07-01T00:00:00.000",
+            "tipodocproveedor": "NIT",
+            "documento_proveedor": "900654321",
+            "proveedor_adjudicado": "SUMINISTROS S.A.S.",
+            "valor_del_contrato": "1000000",
+        },
+        {  # segunda ciudad de la misma entidad
+            "id_contrato": "CO1.PCCNTR.8",
+            "proceso_de_compra": "CO1.BDOS.8",
+            "nombre_entidad": "INSTITUTO REGIONAL",
+            "nit_entidad": "800300400",
+            "departamento": "Antioquia",
+            "ciudad": "Pueblorrico",
+            "tipo_de_contrato": "Suministro",
+            "modalidad_de_contratacion": "Contratación directa",
+            "estado_contrato": "En ejecución",
+            "fecha_de_firma": "2025-07-01T00:00:00.000",
+            "tipodocproveedor": "NIT",
+            "documento_proveedor": "900654321",
+            "proveedor_adjudicado": "SUMINISTROS S.A.S.",
+            "valor_del_contrato": "1000000",
+        },
+        {  # sede sin ciudad y entidad con dos ciudades: queda sin vincular
+            "id_contrato": "CO1.PCCNTR.9",
+            "proceso_de_compra": "CO1.BDOS.9",
+            "nombre_entidad": "INSTITUTO REGIONAL",
+            "nit_entidad": "800300400",
+            "departamento": "Antioquia",
+            "ciudad": "No Definido",
+            "tipo_de_contrato": "Suministro",
+            "modalidad_de_contratacion": "Contratación directa",
+            "estado_contrato": "En ejecución",
+            "fecha_de_firma": "2025-07-01T00:00:00.000",
+            "tipodocproveedor": "NIT",
+            "documento_proveedor": "900654321",
+            "proveedor_adjudicado": "SUMINISTROS S.A.S.",
+            "valor_del_contrato": "1000000",
+        },
+        {  # sede sin ciudad: la entidad solo declara su ciudad en SECOP I
+            "id_contrato": "CO1.PCCNTR.10",
+            "proceso_de_compra": "CO1.BDOS.10",
+            "nombre_entidad": "HOSPITAL DEL NORTE",
+            "nit_entidad": "800500600",
+            "departamento": "Antioquia",
+            "ciudad": "No Definido",
+            "tipo_de_contrato": "Suministro",
+            "modalidad_de_contratacion": "Contratación directa",
+            "estado_contrato": "En ejecución",
+            "fecha_de_firma": "2025-07-01T00:00:00.000",
+            "tipodocproveedor": "NIT",
+            "documento_proveedor": "900654321",
+            "proveedor_adjudicado": "SUMINISTROS S.A.S.",
+            "valor_del_contrato": "1000000",
+        },
     ],
     "secop_procesos": [
         {
@@ -231,6 +330,7 @@ FILAS: dict[str, list[dict[str, str]]] = {
     ],
     "secop_ubicaciones": [
         {"id_contrato": "CO1.PCCNTR.1", "ubicacion": "COLOMBIA»Antioquia»Pueblorrico"},
+        {"id_contrato": "CO1.PCCNTR.5", "ubicacion": "COLOMBIA»Antioquia»Medellín"},
     ],
     "secop_i": [
         {
@@ -290,6 +390,60 @@ FILAS: dict[str, list[dict[str, str]]] = {
             "uid": "25-12-1",
             "nombre_entidad": "MUNICIPIO DE MEDELLIN",  # repetido en origen
             "fecha_de_firma_del_contrato": "2025-05-01T00:00:00.000",
+        },
+        {  # año de firma mal digitado: el uid y el cargue dicen 2021
+            "uid": "21-12-9",
+            "nombre_entidad": "MUNICIPIO DE MEDELLIN",
+            "departamento_entidad": "Antioquia",
+            "municipio_entidad": "Medellín",
+            "municipios_ejecucion": "Pueblorrico",
+            "tipo_de_contrato": "Obra",
+            "fecha_de_cargue_en_el_secop": "2021-02-25T00:00:00.000",
+            "fecha_de_firma_del_contrato": "2096-01-25T00:00:00.000",
+            "tipo_identifi_del_contratista": "NIT",
+            "identificacion_del_contratista": "900111333",
+            "cuantia_contrato": "7000000",
+            "valor_contrato_con_adiciones": "7000000",
+        },
+        {  # firma futura que el uid no explica: con su año queda a años del cargue
+            "uid": "20-12-9",
+            "nombre_entidad": "MUNICIPIO DE MEDELLIN",
+            "departamento_entidad": "Antioquia",
+            "municipio_entidad": "Medellín",
+            "municipios_ejecucion": "Pueblorrico",
+            "tipo_de_contrato": "Obra",
+            "fecha_de_cargue_en_el_secop": "2018-01-10T00:00:00.000",
+            "fecha_de_firma_del_contrato": "2099-09-24T00:00:00.000",
+            "tipo_identifi_del_contratista": "NIT",
+            "identificacion_del_contratista": "900111444",
+            "cuantia_contrato": "8000000",
+            "valor_contrato_con_adiciones": "8000000",
+        },
+        {  # única sede declarada del hospital, que en SECOP II viene sin ciudad
+            "uid": "25-12-7",
+            "nombre_entidad": "HOSPITAL DEL NORTE",
+            "nit_de_la_entidad": "800500600",
+            "departamento_entidad": "Antioquia",
+            "municipio_entidad": "Medellín",
+            "tipo_de_contrato": "Suministro",
+            "fecha_de_firma_del_contrato": "2025-03-01T00:00:00.000",
+            "tipo_identifi_del_contratista": "NIT",
+            "identificacion_del_contratista": "900111555",
+            "cuantia_contrato": "2000000",
+            "valor_contrato_con_adiciones": "2000000",
+        },
+        {  # SECOP I escribe "El Espinal"; DIVIPOLA, "Espinal"
+            "uid": "25-73-1",
+            "nombre_entidad": "TOLIMA - ALCALDÍA MUNICIPIO DE EL ESPINAL",
+            "departamento_entidad": "Tolima",
+            "municipio_entidad": "El Espinal",
+            "municipios_ejecucion": "El Espinal",
+            "tipo_de_contrato": "Obra",
+            "fecha_de_firma_del_contrato": "2025-03-01T00:00:00.000",
+            "tipo_identifi_del_contratista": "NIT",
+            "identificacion_del_contratista": "900111666",
+            "cuantia_contrato": "9000000",
+            "valor_contrato_con_adiciones": "9000000",
         },
     ],
 }
@@ -438,7 +592,76 @@ def test_future_signing_dates_stay_out_of_the_map(warehouse: duckdb.DuckDBPyConn
     row = warehouse.execute(
         "select contratos_firma_futura from calidad_corte where fuente = 'secop_i'"
     ).fetchone()
-    assert row == (1,)
+    assert row == (3,)
+
+
+def test_wrong_signing_year_is_proposed_from_the_uid_and_reaches_the_map(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    contrato = _contrato(warehouse, "21-12-9")
+    assert contrato["fecha_firma"] == date(2096, 1, 25)  # el dato de origen no se reemplaza
+    assert contrato["fecha_firma_corregida_propuesta"] == date(2021, 1, 25)
+    assert contrato["fecha_firma_efectiva"] == date(2021, 1, 25)
+    assert contrato["anio_firma"] == 2021
+    assert warehouse.execute(
+        "select contratos from mapa_municipios where cod_mpio = '05576' and anio_firma = 2021"
+    ).fetchone() == (1,)
+    assert warehouse.execute(
+        "select fechas_firma_con_correccion_propuesta from calidad_corte where fuente = 'secop_i'"
+    ).fetchone() == (1,)
+
+
+def test_future_date_far_from_the_upload_date_gets_no_proposal(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    # Con el año del uid (2020) quedaría a más de dos años del cargue (2018): no se propone.
+    contrato = _contrato(warehouse, "20-12-9")
+    assert contrato["fecha_firma_corregida_propuesta"] is None
+    assert contrato["fecha_firma_efectiva"] == date(2099, 9, 24)
+    assert contrato["anio_firma"] == 2099
+
+
+def test_empty_seat_city_is_completed_without_changing_the_location_confidence(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    gobernacion = _contrato(warehouse, "CO1.PCCNTR.5")
+    assert gobernacion["cod_mpio_sede_declarada"] is None
+    assert gobernacion["cod_mpio_sede"] == "05001"
+    assert gobernacion["fuente_sede"] == "misma_entidad_secop_ii"
+    # Con la sede declarada, una gobernación que repite su sede tendría confianza baja.
+    assert gobernacion["cod_mpio_ejecucion"] == "05001"
+    assert gobernacion["confianza_ubicacion"] == "media_alta"
+
+    unico = _contrato(warehouse, "CO1.PCCNTR.6")
+    assert unico["cod_mpio_sede"] == "81001"
+    assert unico["fuente_sede"] == "departamento_un_municipio"
+
+    hospital = _contrato(warehouse, "CO1.PCCNTR.10")
+    assert hospital["cod_mpio_sede"] == "05001"
+    assert hospital["fuente_sede"] == "misma_entidad_secop_i"
+
+
+def test_seat_is_not_inferred_when_the_entity_declares_two_cities(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    contrato = _contrato(warehouse, "CO1.PCCNTR.9")
+    assert contrato["cod_mpio_sede"] is None
+    assert contrato["fuente_sede"] == "sin_vincular"
+    row = warehouse.execute(
+        "select pct_sede_sin_vincular, pct_sede_declarada_sin_vincular, pct_sede_inferida"
+        " from calidad_corte where fuente = 'secop_ii'"
+    ).fetchone()
+    # 10 contratos: 4 sin ciudad declarada, 3 completados y 1 sin vincular.
+    assert row == (0.1, 0.4, 0.3)
+
+
+def test_seat_city_alias_links_the_seat_and_the_execution_place(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    espinal = _contrato(warehouse, "25-73-1")
+    assert espinal["cod_mpio_sede"] == "73268"
+    assert espinal["fuente_sede"] == "declarada"
+    assert espinal["cod_mpio_ejecucion"] == "73268"
 
 
 def test_gold_excludes_outliers_and_low_confidence(warehouse: duckdb.DuckDBPyConnection) -> None:
@@ -476,7 +699,7 @@ def test_map_has_one_row_per_municipality_with_null_when_nothing_is_located(
     total = warehouse.execute("select count(*) from stg_divipola").fetchone()
     assert total is not None and len(filas) == total[0]
     assert filas["81001"] == ("CO-ARA", 2021, 2026, 1)  # la alcaldía de Arauca, ya ubicada
-    assert filas["05001"][3] == 3
+    assert filas["05001"][3] == 4  # incluye CO1.PCCNTR.5, ubicado por su lugar de ejecución
     assert filas["13001"][3] is None  # sin contratos ubicados: null, nunca 0
 
 
@@ -491,7 +714,7 @@ def test_every_contract_in_the_window_falls_in_one_level(
     ventana = warehouse.execute(
         "select count(*) from contratos where anio_firma between 2021 and 2026 "
         "and estado_ejecucion not in ('antes_de_firma', 'cancelado') "
-        "and fecha_firma <= date '2026-11-30'"
+        "and fecha_firma_efectiva <= date '2026-11-30'"
     ).fetchone()
     assert ventana is not None and sum(niveles.values()) == ventana[0]
     # La gobernación de Arauca ("Arauca»Arauca") queda en el departamento, no se pierde.

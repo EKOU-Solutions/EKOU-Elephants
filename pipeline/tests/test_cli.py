@@ -37,6 +37,20 @@ def test_extract_command(
     assert report[0]["rows"] == 1
 
 
+@respx.mock
+def test_extract_command_takes_a_repeated_dataset_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("EKOU_DATA_DIR", str(tmp_path))
+    respx.get(f"{BASE}/resource/gdxc-w37w.json").mock(
+        return_value=httpx.Response(200, json=[{":id": "row-1", "cod_mpio": "05001"}])
+    )
+
+    assert main(["extract", "divipola", "divipola", "--corte", "2026-11"]) == 0
+
+    assert [r["dataset"] for r in json.loads(capsys.readouterr().out)] == ["divipola"]
+
+
 def test_catalog_partitions_and_privacy() -> None:
     """Las fuentes nuevas no deben traer datos bancarios ni de representantes legales."""
     from ekou_pipeline.catalog import CATALOG

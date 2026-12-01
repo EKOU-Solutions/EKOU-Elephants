@@ -109,3 +109,23 @@ case
         then {{ valor_actual }} / pow(10, round(log10({{ valor_actual }} / {{ valor_inicial }})))
 end
 {%- endmacro %}
+
+{#- S06: fecha de firma posterior al corte. En SECOP I son errores de año (2075 a 2099). El uid
+    empieza con el año del proceso en dos dígitos ("19-4-…" es 2019): se propone la misma fecha
+    con ese año, solo si deja de ser futura y queda a un año o menos de la fecha de cargue.
+    El dato de origen no se reemplaza. -#}
+{% macro fecha_firma_corregida(fecha_firma, uid, fecha_cargue) -%}
+{%- set candidata -%}
+try(make_date(
+    2000 + try_cast(split_part({{ uid }}, '-', 1) as integer),
+    month({{ fecha_firma }}),
+    day({{ fecha_firma }})
+))
+{%- endset -%}
+case
+    when {{ fecha_firma }} > last_day({{ fecha_corte() }})
+        and {{ candidata }} <= last_day({{ fecha_corte() }})
+        and abs(datediff('day', {{ fecha_cargue }}, {{ candidata }})) <= 366
+        then {{ candidata }}
+end
+{%- endmacro %}

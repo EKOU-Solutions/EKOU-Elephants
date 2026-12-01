@@ -20,7 +20,7 @@ from pathlib import Path
 
 import duckdb
 
-from ekou_pipeline.bronze import extract_dataset
+from ekou_pipeline.bronze import extract_datasets
 from ekou_pipeline.catalog import CATALOG
 from ekou_pipeline.compuertas import evaluar, reporte
 from ekou_pipeline.config import Settings
@@ -99,19 +99,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     settings = Settings()
 
     if args.command == "extract":
-        reports = []
+        # Una fuente repetida en la línea de comandos se extrae una sola vez.
+        specs = [CATALOG[key] for key in dict.fromkeys(args.datasets)]
         with SocrataClient(settings) as client:
-            for key in args.datasets:
-                report = extract_dataset(
-                    client,
-                    CATALOG[key],
-                    data_dir=settings.data_dir,
-                    corte=args.corte,
-                    max_workers=settings.max_workers,
-                )
-                reports.append(
-                    {**asdict(report), "rows": report.rows, "expected_rows": report.expected_rows}
-                )
+            extracted = extract_datasets(
+                client,
+                specs,
+                data_dir=settings.data_dir,
+                corte=args.corte,
+                max_workers=settings.max_workers,
+            )
+        reports = [
+            {**asdict(report), "rows": report.rows, "expected_rows": report.expected_rows}
+            for report in extracted
+        ]
         json.dump(reports, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
         return 0

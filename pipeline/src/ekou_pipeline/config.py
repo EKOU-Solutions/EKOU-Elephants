@@ -28,8 +28,9 @@ class Settings(BaseSettings):
     """Filas por página. Con 50.000 una página tarda ~52 s y el servidor llegó a cortar
     respuestas a mitad; 20.000 mantiene páginas cortas y reintentos baratos."""
 
-    max_workers: int = Field(default=8, ge=1, le=32)
-    """Particiones que se extraen en paralelo."""
+    max_workers: int = Field(default=24, ge=1, le=32)
+    """Particiones que se extraen en paralelo, entre todas las fuentes de la ejecución.
+    Medido contra datos.gov.co: el rendimiento por conexión no baja entre 1 y 24 conexiones."""
 
     request_timeout_s: float = Field(default=120.0, gt=0)
     """Tiempo máximo de espera de cada lectura de red (conexión o fragmento de datos)."""

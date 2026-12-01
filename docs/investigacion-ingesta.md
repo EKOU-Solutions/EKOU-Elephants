@@ -110,7 +110,16 @@ Su debilidad: cuando una entidad nacional o departamental deja la sede como ubic
 | N7 | Entidad nacional o departamental sin otra evidencia | ~8-10 % | Baja: **no se pinta en el mapa municipal** |
 | N8 | Sin ubicación válida | <0,1 % | `sin_asignar` |
 
-Cada contrato guarda `cod_mpio_ejecucion`, `cod_dpto_ejecucion`, `fuente_ubicacion`, `confianza` y `n_municipios`, y aparte `cod_mpio_sede_entidad`: "quién contrata" frente a "dónde se ejecuta".
+Cada contrato guarda `cod_mpio_ejecucion`, `cod_dpto_ejecucion`, `fuente_ubicacion`, `confianza` y `n_municipios`, y aparte la sede de la entidad (`cod_mpio_sede`): "quién contrata" frente a "dónde se ejecuta".
+
+**Sede de la entidad.** En SECOP II, el 21,2 % de los contratos trae la ciudad de la entidad vacía ("No Definido"); no es un problema de alias. `cod_mpio_sede` se completa en este orden y `fuente_sede` dice cuál se usó:
+
+1. `declarada`: la ciudad del origen, normalizada contra DIVIPOLA y alias.
+2. `departamento_un_municipio`: el departamento solo tiene un municipio (Bogotá D.C.).
+3. `misma_entidad_secop_ii`: la misma entidad (NIT) declara un único municipio en ese departamento en otros contratos de SECOP II.
+4. `misma_entidad_secop_i`: lo mismo, con los contratos de SECOP I.
+
+Si la entidad declara más de un municipio en el departamento, o no hay departamento, queda `sin_vincular`. La cascada de ubicación (N1 a N8) solo usa la sede declarada, `cod_mpio_sede_declarada`: una sede inferida sirve para análisis por entidad y no cambia qué contratos entran al mapa.
 
 **SECOP I** trae `municipios_ejecucion` propio, que entra en la cascada al mismo nivel que `gra4-pcp2`. Trae solo el nombre del municipio, sin departamento: los homónimos se resuelven con `departamento_entidad`, y necesita sus propios alias ("San Andres de Tumaco", "Bogotá D.C.").
 
@@ -202,10 +211,10 @@ Que el dato sea público en datos.gov.co no exime a EKOU de la Ley 1581 de 2012:
 | S03 | Valor | `valor_actual`; `valor_inicial` según modalidad; `ratio` y `pct_sobrecosto`; `adicion_supera_50pct`; `sobrecosto_no_calculable` |
 | S04 | Atípicos | Reglas A1 a A5 |
 | S05 | Pagos | `pago_reportado`; cobertura publicada |
-| S06 | Fechas | `fin_original`, `retraso_dias`; `dias_adicionados` solo informativo |
+| S06 | Fechas | `fin_original`, `retraso_dias`; `dias_adicionados` solo informativo. Firma posterior al corte en SECOP I: `fecha_firma_corregida_propuesta` con el año del `uid`, si deja de ser futura y queda a un año o menos del cargue; `fecha_firma` conserva el origen y `anio_firma` sale de `fecha_firma_efectiva` |
 | S07 | Estado | `estado_ejecucion` derivado; suspensiones desde u99c-7mfm |
 | S08 | Ubicación | Cascada N1-N8 con `fuente_ubicacion` y `confianza`; normalización DIVIPOLA con alias |
-| S09 | Entidad | Nivel por CHIP (NIT); tabla maestra NIT → DANE → tipo; excepciones revisadas a mano |
+| S09 | Entidad | Nivel por CHIP (NIT); tabla maestra NIT → DANE → tipo; excepciones revisadas a mano. Sede completada con `fuente_sede` cuando la ciudad viene vacía |
 | S10 | Obras | `tipo_de_contrato = 'Obra'` o UNSPSC 72xxxx o Decreto 092 con objeto de obra |
 | S11 | Normalización | Seed de justificaciones inglés/español; `justificacion_no_mapeada` |
 | S12 | Privacidad | HMAC de documentos de personas naturales; columnas excluidas en el catálogo |

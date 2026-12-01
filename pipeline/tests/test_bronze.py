@@ -5,7 +5,13 @@ import pyarrow.parquet as pq
 import pytest
 import respx
 
-from ekou_pipeline.bronze import SUCCESS_MARKER, dataset_dir, extract_dataset, extracted_rows
+from ekou_pipeline.bronze import (
+    SUCCESS_MARKER,
+    dataset_dir,
+    extract_dataset,
+    extract_datasets,
+    extracted_rows,
+)
 from ekou_pipeline.catalog import DatasetSpec
 from ekou_pipeline.socrata import VERSION_HEADER, DatasetReplacedError, SocrataClient, SocrataError
 
@@ -292,3 +298,44 @@ def test_row_filter_changes_the_schema_fingerprint() -> None:
     plain = DatasetSpec(key="a", socrata_id="abcd-1234", columns=("x",))
     filtered = DatasetSpec(key="a", socrata_id="abcd-1234", columns=("x",), row_filter="x = '1'")
     assert plain.schema_fingerprint != filtered.schema_fingerprint
+
+
+OTRA = DatasetSpec(key="otra", socrata_id="efgh-5678", columns=("nombre",))
+OTRO_RECURSO = f"{BASE}/resource/efgh-5678.json"
+
+
+@respx.mock
+def test_several_datasets_share_the_workers(client: SocrataClient, tmp_path: Path) -> None:
+    respx.get(RESOURCE).mock(side_effect=_fake_api)
+    respx.get(OTRO_RECURSO).mock(
+        return_value=httpx.Response(200, json=[{":id": "row-1", "nombre": "único"}])
+    )
+
+    reports = extract_datasets(
+        client, [OTRA, SPEC], data_dir=tmp_path, corte="2026-11", max_workers=2
+    )
+
+    # Un reporte por fuente, en el orden pedido, aunque las particiones se intercalen.
+    assert [(r.dataset, r.rows) for r in reports] == [("otra", 1), ("prueba", 4)]
+    assert extracted_rows(tmp_path, "2026-11", SPEC) == 4
+    assert extracted_rows(tmp_path, "2026-11", OTRA) == 1
+
+
+@respx.mock
+def test_a_failing_dataset_keeps_what_the_others_extracted(
+    client: SocrataClient, tmp_path: Path
+) -> None:
+    respx.get(RESOURCE).mock(side_effect=_fake_api)
+    otra = respx.get(OTRO_RECURSO).mock(return_value=httpx.Response(400, json={"error": "x"}))
+
+    with pytest.raises(SocrataError):
+        extract_datasets(client, [SPEC, OTRA], data_dir=tmp_path, corte="2026-11", max_workers=1)
+
+    # La partición más grande va primero y queda en disco: al reintentar no se vuelve a pedir.
+    assert (dataset_dir(tmp_path, "2026-11", SPEC) / "particion=2024" / SUCCESS_MARKER).exists()
+    otra.mock(return_value=httpx.Response(200, json=[{":id": "row-1", "nombre": "único"}]))
+    reports = extract_datasets(
+        client, [SPEC, OTRA], data_dir=tmp_path, corte="2026-11", max_workers=1
+    )
+    assert {p.name: p.skipped for p in reports[0].partitions}["2024"] is True
+    assert reports[1].rows == 1
