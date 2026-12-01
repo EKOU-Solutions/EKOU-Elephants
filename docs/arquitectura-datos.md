@@ -83,7 +83,7 @@ sequenceDiagram
     GH->>API: metadatos y count(*) por partición
     API-->>GH: esquema, filas esperadas, huella de versión
     Note over GH: ¿Cambió el esquema? ¿Hay vistas vacías?<br/>Si sí, se detiene
-    par 8 conexiones en paralelo
+    par 24 conexiones en paralelo, compartidas entre todas las fuentes
         GH->>API: páginas de 20.000 filas (keyset por :id)
         API-->>BR: Parquet por partición + _SUCCESS.json
     end
