@@ -129,7 +129,7 @@ Variables de entorno (o archivo `.env`):
 |---|---|---|
 | `EKOU_SOCRATA_APP_TOKEN` | — | [App Token](https://dev.socrata.com/docs/app-tokens) de datos.gov.co. Recomendado: sin él, la API aplica límites más estrictos. |
 | `EKOU_DATA_DIR` | `data` | Raíz de las capas de datos |
-| `EKOU_MAX_WORKERS` | `8` | Particiones que se extraen en paralelo |
+| `EKOU_MAX_WORKERS` | `24` | Particiones que se extraen en paralelo, entre todas las fuentes del comando. La API rinde lo mismo por conexión con 1 o con 24 a la vez |
 | `EKOU_PAGE_SIZE` | `20000` | Filas por página. Páginas más grandes tardan más y el servidor llegó a cortarlas a mitad |
 | `EKOU_REQUEST_TIMEOUT_S` | `120` | Espera máxima de cada lectura de red |
 | `EKOU_MAX_REQUEST_S` | `300` | Duración máxima total de una petición; si se supera, se reintenta |

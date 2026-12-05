@@ -22,7 +22,7 @@ with ventana as (
         anio_firma
     from {{ ref('contratos') }}
     where estado_ejecucion not in ('antes_de_firma', 'cancelado')
-        and fecha_firma <= last_day({{ fecha_corte() }})
+        and fecha_firma_efectiva <= last_day({{ fecha_corte() }})
         and anio_firma between {{ anio_corte }} - {{ var('anios_ventana', 5) }} and {{ anio_corte }}
 )
 

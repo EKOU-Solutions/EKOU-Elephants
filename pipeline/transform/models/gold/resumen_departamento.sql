@@ -16,7 +16,7 @@ select
     '{{ var("corte") }}' as corte
 from {{ ref('contratos') }}
 where estado_ejecucion not in ('antes_de_firma', 'cancelado')
-    and fecha_firma <= last_day({{ fecha_corte() }})
+    and fecha_firma_efectiva <= last_day({{ fecha_corte() }})
     and anio_firma between {{ anio_corte }} - {{ var('anios_ventana', 5) }} and {{ anio_corte }}
     and (
         (cod_mpio_ejecucion is not null and confianza_ubicacion in ('alta', 'media_alta', 'media'))

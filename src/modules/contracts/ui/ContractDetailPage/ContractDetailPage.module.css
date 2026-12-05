@@ -168,12 +168,12 @@
   padding: var(--el-space-8) 0;
 }
 
-.parties div:first-child {
-  padding-top: 0;
-}
-
 .parties div + div {
   border-top: var(--el-rule) solid var(--el-color-line);
+}
+
+.parties div:first-child {
+  padding-top: 0;
 }
 
 .parties dt,

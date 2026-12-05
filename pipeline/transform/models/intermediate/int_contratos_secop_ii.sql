@@ -87,6 +87,7 @@ select
 
     -- Fechas (S06)
     c.fecha_firma,
+    cast(null as date) as fecha_firma_corregida_propuesta,
     year(c.fecha_firma) as anio_firma,
     c.fecha_inicio,
     c.fecha_fin,

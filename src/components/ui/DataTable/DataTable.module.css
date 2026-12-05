@@ -116,11 +116,11 @@
   transform: rotate(180deg);
 }
 
-.fold[open] .foldSummary {
-  margin-bottom: var(--el-space-12);
-}
-
 .foldSummary:focus-visible {
   outline: var(--el-focus-width) solid var(--el-color-focus);
   outline-offset: var(--el-focus-offset);
+}
+
+.fold[open] .foldSummary {
+  margin-bottom: var(--el-space-12);
 }

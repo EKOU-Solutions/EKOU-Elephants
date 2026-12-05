@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # Storybook exige la misma versión en todos sus paquetes; por separado no instala.
+      storybook:
+        patterns: ["storybook", "@storybook/*"]
   - package-ecosystem: uv
     directory: /pipeline
     schedule:

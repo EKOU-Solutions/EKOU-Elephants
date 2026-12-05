@@ -34,6 +34,8 @@ _SUMMARY_COLUMNS = (
     "pct_sin_ubicacion",
     "alertas_error_magnitud",
     "contratos_firma_futura",
+    "fechas_firma_con_correccion_propuesta",
+    "pct_sede_sin_vincular",
 )
 
 

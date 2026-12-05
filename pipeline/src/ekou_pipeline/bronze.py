@@ -6,6 +6,9 @@ Estructura en disco::
                                                                       .../_SUCCESS.json
 
 - **Paralelo por partición:** cada año se extrae en su propio hilo, con paginación keyset.
+  Todas las fuentes de una ejecución comparten un mismo grupo de hilos: la API rinde lo mismo
+  por conexión con 1 o con 24 a la vez, así que lo que acorta el corte es no dejar hilos libres
+  mientras una fuente termina sus particiones grandes.
 - **Reanudable e idempotente:** una partición con ``_SUCCESS.json`` se salta solo si el origen
   sigue teniendo el mismo número de filas en ella; una partición incompleta (una ejecución que
   falló a mitad), extraída con otras columnas o cuyo conteo cambió en el origen se borra y se
@@ -20,7 +23,8 @@ Estructura en disco::
 import json
 import shutil
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections.abc import Sequence
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -205,23 +209,70 @@ def extract_dataset(
     corte: str,
     max_workers: int,
 ) -> ExtractionReport:
+    """Extrae una sola fuente. Ver ``extract_datasets``."""
+    return extract_datasets(
+        client, [spec], data_dir=data_dir, corte=corte, max_workers=max_workers
+    )[0]
+
+
+def extract_datasets(
+    client: SocrataClient,
+    specs: Sequence[DatasetSpec],
+    *,
+    data_dir: Path,
+    corte: str,
+    max_workers: int,
+) -> list[ExtractionReport]:
+    """Extrae varias fuentes a la vez, con un solo grupo de hilos para todas sus particiones.
+
+    Devuelve un reporte por fuente, en el orden de ``specs``. Si una partición falla, no se
+    empiezan particiones nuevas, se espera a las que ya estaban en curso y se propaga el error:
+    las que terminaron quedan en disco y la siguiente ejecución las reutiliza.
+    """
     start = time.perf_counter()
-    target = dataset_dir(data_dir, corte, spec)
-    partitions = plan_partitions(client, spec, corte)
-    log.info("bronze.inicio", fuente=spec.key, corte=corte, particiones=len(partitions))
-    _remove_stale_partitions(target, {p.name for p in partitions}, spec)
+    jobs: list[tuple[int, Partition, Path]] = []
+    pending: list[int] = []
+    # Los conteos por partición son consultas lentas (hasta minutos): se piden a la vez.
+    with ThreadPoolExecutor(max_workers=max(len(specs), 1), thread_name_prefix="plan") as pool:
+        plans = list(pool.map(lambda spec: plan_partitions(client, spec, corte), specs))
+    for index, (spec, partitions) in enumerate(zip(specs, plans, strict=True)):
+        target = dataset_dir(data_dir, corte, spec)
+        log.info("bronze.inicio", fuente=spec.key, corte=corte, particiones=len(partitions))
+        _remove_stale_partitions(target, {p.name for p in partitions}, spec)
+        jobs.extend((index, p, target / f"particion={p.name}") for p in partitions)
+        pending.append(len(partitions))
 
-    # Las particiones grandes primero: el tiempo total queda limitado por la más lenta.
-    ordered = sorted(partitions, key=lambda p: p.expected_rows or 0, reverse=True)
-    results: list[PartitionResult] = []
+    # Las particiones grandes primero, sin importar la fuente: el tiempo total queda limitado
+    # por la más lenta, así que conviene que empiece cuanto antes.
+    jobs.sort(key=lambda job: job[1].expected_rows or 0, reverse=True)
+    results: list[list[PartitionResult]] = [[] for _ in specs]
+    reports: dict[int, ExtractionReport] = {
+        index: _report(spec, corte, [], start)
+        for index, spec in enumerate(specs)
+        if pending[index] == 0
+    }
     with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="bronze") as pool:
-        futures = [
-            pool.submit(_extract_partition, client, spec, p, target / f"particion={p.name}", corte)
-            for p in ordered
-        ]
-        for future in as_completed(futures):
-            results.append(future.result())
+        futures: dict[Future[PartitionResult], int] = {
+            pool.submit(_extract_partition, client, specs[index], p, path, corte): index
+            for index, p, path in jobs
+        }
+        try:
+            for future in as_completed(futures):
+                index = futures[future]
+                results[index].append(future.result())
+                if len(results[index]) == pending[index]:
+                    reports[index] = _report(specs[index], corte, results[index], start)
+        except BaseException:
+            pool.shutdown(wait=True, cancel_futures=True)
+            raise
+    return [reports[index] for index in range(len(specs))]
 
+
+def _report(
+    spec: DatasetSpec, corte: str, results: list[PartitionResult], start: float
+) -> ExtractionReport:
+    """Reporte de una fuente cuando termina su última partición. Los segundos se cuentan desde
+    el inicio de la ejecución, porque las fuentes comparten los hilos."""
     report = ExtractionReport(
         dataset=spec.key,
         corte=corte,
