@@ -1,8 +1,10 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  carpetaParaSubir,
   configWorkerPr,
   copiarDatos,
   descargar,
@@ -131,6 +133,29 @@ describe('subirPreview', () => {
       workers_dev: false,
       preview_urls: false,
     });
+  });
+});
+
+describe('carpetaParaSubir', () => {
+  it('sin grupos de contratos sube la carpeta tal cual', () => {
+    const carpeta = carpetaTemporal();
+    mkdirSync(join(carpeta, 'datos/2026-11'), { recursive: true });
+    expect(carpetaParaSubir(carpeta, carpetaTemporal())).toBe(carpeta);
+  });
+
+  it('sube los grupos de contratos en gzip, como los pide la API', () => {
+    const carpeta = carpetaTemporal();
+    mkdirSync(join(carpeta, 'datos/2026-11/contratos'), { recursive: true });
+    writeFileSync(join(carpeta, 'datos/latest.json'), '{}');
+    writeFileSync(join(carpeta, 'datos/2026-11/contratos/0bc2.ndjson'), '{"id":"x"}\n');
+    const copia = carpetaParaSubir(carpeta, carpetaTemporal());
+    expect(copia).not.toBe(carpeta);
+    expect(existsSync(join(copia, 'datos/latest.json'))).toBe(true);
+    expect(existsSync(join(copia, 'datos/2026-11/contratos/0bc2.ndjson'))).toBe(false);
+    const gz = readFileSync(join(copia, 'datos/2026-11/contratos/0bc2.ndjson.gz'));
+    expect(gunzipSync(gz).toString()).toBe('{"id":"x"}\n');
+    // datos-locales/ no cambia.
+    expect(existsSync(join(carpeta, 'datos/2026-11/contratos/0bc2.ndjson'))).toBe(true);
   });
 });
 

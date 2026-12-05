@@ -4,14 +4,26 @@
 //   npm run datos:descargar -- [AAAA-MM]      Baja un corte publicado a datos-locales/ para editarlo.
 //   npm run datos:preview -- <pr>             Sube datos-locales/ al Worker de datos de ese PR.
 // Opciones: --carpeta <ruta> (por defecto datos-locales) y --forzar (reemplaza la carpeta al descargar).
-// Requiere `gh` autenticado y, para `preview`, `wrangler login` en la cuenta de EKOU.
+// Requiere `gh` autenticado y, para `preview`, `wrangler login` en la cuenta de EKOU (o un perfil
+// `wrangler auth` activado en la carpeta del repo). Si ese login ve varias cuentas, define
+// CLOUDFLARE_ACCOUNT_ID con la de EKOU: Wrangler falla en vez de elegir una.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { WORKER_DATOS } from './preview/control.mjs';
 
+const RAIZ_REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKFLOW_CORTE = 'corte-mensual.yml';
 const CORTE = /^\d{4}-(0[1-9]|1[0-2])$/;
 // Archivos del Release que no consume la app (diagnóstico de la extracción).
@@ -190,6 +202,37 @@ export async function copiarDatos(leer, carpeta, { concurrencia = 16 } = {}) {
   return { corte, archivos: rutas.size + 1, resumenes: copiados };
 }
 
+/** Los grupos de contratos sin comprimir de `raiz` (`datos/<corte>/contratos/<grupo>.ndjson`). */
+function gruposSinComprimir(raiz) {
+  const datos = join(raiz, 'datos');
+  return readdirSync(datos, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .flatMap((d) => {
+      const contratos = join(datos, d.name, 'contratos');
+      if (!existsSync(contratos)) return [];
+      return readdirSync(contratos)
+        .filter((a) => a.endsWith('.ndjson'))
+        .map((a) => join('datos', d.name, 'contratos', a));
+    });
+}
+
+/**
+ * En datos-locales/ los grupos de contratos van sin comprimir para leerlos y editarlos, y el Worker
+ * de `npm run dev` los comprime al servirlos. El Worker de datos real sirve archivos tal cual y la
+ * API pide `<grupo>.ndjson.gz` (TASK-12): se sube una copia con esos grupos en gzip.
+ */
+export function carpetaParaSubir(raiz, temporal) {
+  const grupos = gruposSinComprimir(raiz);
+  if (grupos.length === 0) return raiz;
+  const copia = join(temporal, 'publicacion');
+  cpSync(raiz, copia, { recursive: true });
+  for (const grupo of grupos) {
+    writeFileSync(join(copia, `${grupo}.gz`), gzipSync(readFileSync(join(raiz, grupo))));
+    rmSync(join(copia, grupo));
+  }
+  return copia;
+}
+
 export function subirPreview({ pr, carpeta }, run = ejecutar) {
   if (!/^[1-9]\d*$/.test(pr ?? ''))
     throw new Error('Indica el número del PR: npm run datos:preview -- 123');
@@ -199,10 +242,15 @@ export function subirPreview({ pr, carpeta }, run = ejecutar) {
       `Falta ${carpeta}/datos/latest.json. Descarga un corte con npm run datos:descargar.`,
     );
   }
-  const temporal = mkdtempSync(join(tmpdir(), 'elephants-datos-'));
+  // Dentro del repo (`.wrangler/`, ignorada por git) y no en la carpeta temporal del sistema: Wrangler
+  // elige el perfil de autenticación por la carpeta de la configuración (`wrangler auth activate`).
+  // Desde /tmp usaba el perfil por defecto, que puede ser otra cuenta de Cloudflare.
+  const carpetaWrangler = join(RAIZ_REPO, '.wrangler');
+  mkdirSync(carpetaWrangler, { recursive: true });
+  const temporal = mkdtempSync(join(carpetaWrangler, 'datos-preview-'));
   try {
     const config = join(temporal, 'wrangler.json');
-    writeFileSync(config, JSON.stringify(configWorkerPr(pr, raiz)));
+    writeFileSync(config, JSON.stringify(configWorkerPr(pr, carpetaParaSubir(raiz, temporal))));
     run(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'deploy', '--config', config]);
   } finally {
     rmSync(temporal, { recursive: true, force: true });
