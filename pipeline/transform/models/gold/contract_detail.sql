@@ -52,6 +52,8 @@ select
     d.nom_dpto as department_name,
 
     c.fecha_firma as signed_on,
+    -- The year the map counts it in (effective signing date, S06): the year of its list (TASK-11).
+    c.anio_firma as signed_year,
     c.fecha_inicio as starts_on,
     c.fecha_fin as ends_on,
     -- 0 means "none reported", and SECOP under-reports it (rule S06): missing, not zero.

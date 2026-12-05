@@ -163,6 +163,29 @@ describe('descargarContratos', () => {
   });
 });
 
+describe('descargarContratos con las listas por municipio', () => {
+  it('baja listas-contratos.tar y lo desempaqueta en listas-contratos/', () => {
+    const destino = carpetaTemporal();
+    const run = vi.fn((comando, args, opciones) => {
+      if (comando === 'gh') {
+        const dir = args[args.indexOf('--dir') + 1];
+        const paquete = args[args.indexOf('--pattern') + 1].replace('*', '0');
+        writeFileSync(join(dir, paquete), 'tar');
+      } else if (args[1] === 'listas-contratos.tar') {
+        mkdirSync(join(opciones.cwd, '52001'), { recursive: true });
+        writeFileSync(join(opciones.cwd, '52001', '2026-0.ndjson.gz'), 'gz');
+      }
+    });
+    const listar = () => ['contratos-0.tar', 'listas-contratos.tar'];
+    expect(descargarContratos('2026-12', destino, run, listar)).toBe(true);
+    expect(run.mock.calls.map(([c, a]) => [c, ...a].join(' '))).toContain(
+      `gh release download corte-2026-12 --dir ${join(destino, 'listas-contratos')} --pattern listas-contratos.tar --clobber`,
+    );
+    expect(existsSync(join(destino, 'listas-contratos/52001/2026-0.ndjson.gz'))).toBe(true);
+    expect(existsSync(join(destino, 'listas-contratos/listas-contratos.tar'))).toBe(false);
+  });
+});
+
 describe('carpetaParaSubir', () => {
   it('sin grupos de contratos sube la carpeta tal cual', () => {
     const carpeta = carpetaTemporal();
@@ -183,6 +206,18 @@ describe('carpetaParaSubir', () => {
     expect(gunzipSync(gz).toString()).toBe('{"id":"x"}\n');
     // datos-locales/ no cambia.
     expect(existsSync(join(carpeta, 'datos/2026-11/contratos/0bc2.ndjson'))).toBe(true);
+  });
+
+  it('también sube en gzip las listas por municipio, con su carpeta', () => {
+    const carpeta = carpetaTemporal();
+    mkdirSync(join(carpeta, 'datos/2026-11/listas-contratos/52001'), { recursive: true });
+    writeFileSync(
+      join(carpeta, 'datos/2026-11/listas-contratos/52001/2026-0.ndjson'),
+      '{"total":0}\n',
+    );
+    const copia = carpetaParaSubir(carpeta, carpetaTemporal());
+    const gz = readFileSync(join(copia, 'datos/2026-11/listas-contratos/52001/2026-0.ndjson.gz'));
+    expect(gunzipSync(gz).toString()).toBe('{"total":0}\n');
   });
 });
 

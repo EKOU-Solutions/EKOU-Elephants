@@ -23,6 +23,7 @@ La maqueta no es un archivo de esta carpeta: es la pantalla en Storybook, `Módu
 | [Mapa](map/README.md) | *Aprobada* 2026-11-17 (Aprobación 2 de la experiencia en una sola pantalla: mapa a pantalla completa con ficha deslizable; sin color de riesgo hasta TASK-07) | [contract.md](map/contract.md) |
 | [Resumen municipal](resumen-municipal/README.md) | *Aprobada* 2026-11-22 (gasto público por municipio con selector de año; CUIPO y SECOP separados) | [contract.md](resumen-municipal/contract.md) |
 | [Detalle de contrato](contract-detail/README.md) | *Maqueta en revisión* (contrato aprobado el 2026-11-17; bocetos aprobados el 2026-11-19) | [contract.md](contract-detail/contract.md) |
+| Contratos del municipio (sección de la ficha del mapa) | *Explorando* (contrato propuesto el 2026-12-05; falta el diseño) | [contract.md](municipality-contracts/contract.md) |
 
 Estados: *Bloqueada: sin contrato* · *Explorando* · *Especificación pendiente de aprobación* · *Maqueta en revisión* · *Aprobada*.
 

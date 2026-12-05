@@ -44,6 +44,7 @@ _ROW = {
     "department_code": "52",
     "department_name": "NARIÑO",
     "signed_on": date(2025, 6, 9),
+    "signed_year": 2025,
     "starts_on": date(2025, 7, 9),
     "ends_on": date(2026, 9, 30),
     "added_days": 273,
@@ -184,3 +185,7 @@ def test_cli_exports_and_packs(
     assert json.loads(out[0])["contracts"] == 2
     assert len(list((tmp_path / "contratos/2026-11").glob("*.ndjson.gz"))) == 2
     assert (tmp_path / "publicacion/2026-11/contratos-0.tar").exists()
+    # TASK-11: the lists of each municipality, packed for the Release.
+    assert json.loads(out[1])["contracts"] == 2
+    assert (tmp_path / "listas-contratos/2026-11/52001/2025-0.ndjson.gz").exists()
+    assert (tmp_path / "publicacion/2026-11/listas-contratos.tar").exists()

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   contractKey,
   groupOf,
+  listKey,
   type ObjectStore,
 } from '../modules/contracts/adapters/data-worker/contracts.data-worker';
 import { claves } from '../modules/mapa/adapters/worker-datos/mapa.worker-datos';
@@ -214,5 +215,102 @@ describe('GET /api/contracts/:id', () => {
     files[await contractKey(CUT, company.id)] = `{"id":"${company.id}",oops\n`;
     const res = await app(files).app.request('/api/contracts/CO1.PCCNTR.7954915');
     expect(res.status).toBe(503);
+  });
+});
+
+describe('GET /api/contracts?municipality=&year=&page=', () => {
+  const row = (n: number) => ({
+    id: `CO1.PCCNTR.${n}`,
+    source: 'secop_ii',
+    description: `Contrato ${n}`,
+    buyer: 'ALCALDIA DE PASTO',
+    signed: '2026-03-01',
+    currentCents: 1_000_000 - n,
+  });
+  /** The list of Pasto in 2026 as the pipeline writes it: a header, then one contract per line. */
+  function withList(total: number, chunk = 0, rows = [row(1), row(2)]) {
+    return {
+      [claves.puntero]: JSON.stringify({ corte: CUT }),
+      [claves.corte(CUT)]: JSON.stringify(cutFile),
+      [listKey(CUT, '52001', 2026, chunk)]:
+        `${[JSON.stringify({ total }), ...rows.map((r) => JSON.stringify(r))].join('\n')}\n`,
+    };
+  }
+
+  it('returns the first page with the size of the list, from one file', async () => {
+    const { app: api, read } = app(withList(2));
+    const res = await api.request('/api/contracts?municipality=52001&year=2026');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      municipality: '52001',
+      year: 2026,
+      total: 2,
+      page: 1,
+      pageSize: 50,
+      pages: 1,
+      items: [row(1), row(2)],
+      cut: CUT,
+    });
+    expect(res.headers.get('cache-control')).toBe(
+      'public, max-age=300, stale-while-revalidate=86400',
+    );
+    expect(read.filter((k) => k.includes('/listas-contratos/'))).toEqual([
+      'datos/2026-11/listas-contratos/52001/2026-0.ndjson.gz',
+    ]);
+  });
+
+  it('reads page 41 from the second file of 2,000 contracts', async () => {
+    const rows = Array.from({ length: 60 }, (_, i) => row(2000 + i));
+    const { app: api, read } = app(withList(2060, 1, rows));
+    const res = await api.request('/api/contracts?municipality=52001&year=2026&page=41');
+    const body = (await res.json()) as { items: { id: string }[]; pages: number };
+    expect(body.pages).toBe(42);
+    expect(body.items.map((i) => i.id)).toEqual(rows.slice(0, 50).map((r) => r.id));
+    expect(read.filter((k) => k.includes('/listas-contratos/'))).toEqual([
+      'datos/2026-11/listas-contratos/52001/2026-1.ndjson.gz',
+    ]);
+  });
+
+  it('a municipality without contracts that year has an empty list', async () => {
+    const res = await app(withList(2)).app.request('/api/contracts?municipality=05001&year=2026');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ total: 0, pages: 0, items: [] });
+  });
+
+  it('answers 404 for a page after the last one', async () => {
+    const res = await app(withList(2)).app.request(
+      '/api/contracts?municipality=52001&year=2026&page=2',
+    );
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: 'page_not_found' });
+  });
+
+  it('answers 400 with the published years for a year outside them', async () => {
+    const res = await app(withList(2)).app.request('/api/contracts?municipality=52001&year=2020');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'year_out_of_window', from: 2021, to: 2026 });
+  });
+
+  it.each([
+    'municipality=520&year=2026',
+    'municipality=52001',
+    'municipality=52001&year=26',
+    'municipality=52001&year=2026&page=0',
+    'municipality=..%2F..&year=2026',
+  ])('answers 400 without reading any data for %s', async (query) => {
+    const { app: api, read } = app(withList(2));
+    const res = await api.request(`/api/contracts?${query}`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_list_query' });
+    expect(read).toEqual([]);
+  });
+
+  it('answers 503, not the data, if a row has a field outside the list', async () => {
+    const leaked = { ...row(1), supplier: 'NOMBRE' };
+    const res = await app(withList(1, 0, [leaked])).app.request(
+      '/api/contracts?municipality=52001&year=2026',
+    );
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain('NOMBRE');
   });
 });

@@ -197,7 +197,8 @@ jobs:
           # en la misma carpeta: entran al Release y al Worker de datos con el resto.
           uv run ekou-pipeline export-mapa --corte "${{ steps.corte.outputs.corte }}"
           # Detalle de los contratos de la ventana del mapa (TASK-12): 4.096 grupos gzip en
-          # cuatro contratos-<n>.tar, en la misma carpeta, así que entran al Release con el resto.
+          # cuatro contratos-<n>.tar, y las listas por municipio (TASK-11) en listas-contratos.tar, en
+          # la misma carpeta, así que entran al Release con el resto.
           uv run ekou-pipeline export-contracts --corte "${{ steps.corte.outputs.corte }}" --pack
           cp data/reporte-extraccion.json "data/publicacion/${{ steps.corte.outputs.corte }}/"
           ls -lh "data/publicacion/${{ steps.corte.outputs.corte }}"

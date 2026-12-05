@@ -740,6 +740,23 @@ def test_contract_detail_covers_the_contracts_of_the_municipal_map(
     assert fuera == (0,)
 
 
+def test_contract_lists_count_what_the_map_counts_per_municipality_and_year(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    # TASK-11: the list of a municipality in a year has exactly the contracts the map shows there.
+    diferencias = warehouse.execute(
+        "select count(*) from ("
+        " select municipality_code as cod_mpio, signed_year as anio_firma, count(*) as contratos"
+        " from contract_detail group by all"
+        " ) as l full join ("
+        " select cod_mpio, anio_firma, contratos from mapa_municipios"
+        " where anio_firma between 2021 and 2026 and contratos > 0"
+        " ) as m using (cod_mpio, anio_firma)"
+        " where l.contratos is distinct from m.contratos"
+    ).fetchone()
+    assert diferencias == (0,)
+
+
 def test_contract_detail_never_identifies_a_natural_person(
     warehouse: duckdb.DuckDBPyConnection,
 ) -> None:

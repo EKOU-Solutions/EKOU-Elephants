@@ -25,6 +25,7 @@ from ekou_pipeline.bronze import extract_datasets
 from ekou_pipeline.catalog import CATALOG
 from ekou_pipeline.compuertas import evaluar, reporte
 from ekou_pipeline.config import Settings
+from ekou_pipeline.contract_lists import export_lists, pack_lists
 from ekou_pipeline.contracts import export_contracts, pack
 from ekou_pipeline.log_config import configure_logging
 from ekou_pipeline.mapa import export_mapa, fecha_de_los_datos
@@ -71,7 +72,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     export_contracts_cmd = commands.add_parser(
         "export-contracts",
-        help="exporta el detalle de los contratos (TASK-12) en grupos para el Worker de datos",
+        help=(
+            "exporta el detalle de los contratos (TASK-12) en grupos y las listas por municipio"
+            " (TASK-11) para el Worker de datos"
+        ),
     )
     _add_corte(export_contracts_cmd)
     export_contracts_cmd.add_argument(
@@ -82,7 +86,10 @@ def build_parser() -> argparse.ArgumentParser:
     export_contracts_cmd.add_argument(
         "--pack",
         action="store_true",
-        help="además empaqueta los grupos en contratos-<n>.tar en la carpeta de publicación",
+        help=(
+            "además empaqueta los grupos en contratos-<n>.tar y las listas en listas-contratos.tar"
+            " en la carpeta de publicación"
+        ),
     )
 
     compuertas = commands.add_parser(
@@ -146,12 +153,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "export-contracts":
         groups_dir = args.out or settings.data_dir / "contratos" / args.corte
+        lists_dir = settings.data_dir / "listas-contratos" / args.corte
         with duckdb.connect(str(database), read_only=True) as conn:
             exported = export_contracts(conn, corte=args.corte, out_dir=groups_dir)
+            listed = export_lists(conn, corte=args.corte, out_dir=lists_dir)
         json.dump({"dir": groups_dir.as_posix(), **asdict(exported)}, sys.stdout)
         sys.stdout.write("\n")
+        json.dump({"dir": lists_dir.as_posix(), **asdict(listed)}, sys.stdout)
+        sys.stdout.write("\n")
         if args.pack:
-            packages = pack(groups_dir, publication_dir(settings.data_dir, args.corte))
+            publication = publication_dir(settings.data_dir, args.corte)
+            packages = [*pack(groups_dir, publication), pack_lists(lists_dir, publication)]
             sys.stdout.write("".join(f"{p.as_posix()}\n" for p in packages))
         return 0
 
