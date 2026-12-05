@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   contractKey,
   groupOf,
+  indexKey,
   type ObjectStore,
 } from '../modules/contracts/adapters/data-worker/contracts.data-worker';
 import { claves } from '../modules/mapa/adapters/worker-datos/mapa.worker-datos';
@@ -142,13 +143,71 @@ describe('GET /api/contracts/:id', () => {
   });
 
   it.each(['CO1.PCCNTR.404', '25-12-1-1'])(
-    'answers 404 for a valid id that is not in the cut: %s',
+    'answers 404 for a valid id that is not in the cut, reason unknown without an index: %s',
     async (id) => {
       const res = await app(await published([company])).app.request(`/api/contracts/${id}`);
       expect(res.status).toBe(404);
-      expect(await res.json()).toEqual({ error: 'contract_not_found' });
+      expect(await res.json()).toEqual({
+        error: 'contract_not_found',
+        reason: 'unknown',
+        cut: CUT,
+      });
     },
   );
+
+  // The index of the cut 2026-12, as `export_contracts` writes it (measured values).
+  const index = {
+    windowFrom: 2021,
+    windowTo: 2026,
+    secopII: { maxId: 10_238_604, windowStartId: 2_100_000 },
+  };
+  const withIndex = async (indexText: string) => ({
+    ...(await published([company], '2026-12')),
+    [indexKey('2026-12')]: indexText,
+  });
+
+  it.each([
+    ['CO1.PCCNTR.1500000', 'before_window'],
+    ['20-12-11223344-13325351', 'before_window'],
+    ['CO1.PCCNTR.10238605', 'after_cut'],
+    ['27-1-1-1', 'after_cut'],
+    ['CO1.PCCNTR.404404404', 'after_cut'],
+    ['CO1.PCCNTR.5000000', 'unknown'],
+    ['24-12-11223344-13325351', 'unknown'],
+  ])('reads the index only on a miss and says why %s is missing: %s', async (id, reason) => {
+    const { app: api, read } = app(await withIndex(JSON.stringify(index)));
+    const res = await api.request(`/api/contracts/${id}`);
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body).toEqual({
+      error: 'contract_not_found',
+      reason,
+      cut: '2026-12',
+      ...(reason === 'before_window' ? { windowFrom: 2021, windowTo: 2026 } : {}),
+    });
+    expect(read).toContain('datos/2026-12/contratos/indice.json');
+  });
+
+  it('does not read the index when the contract is found', async () => {
+    const { app: api, read } = app(await withIndex(JSON.stringify(index)));
+    const res = await api.request('/api/contracts/CO1.PCCNTR.7954915');
+    expect(res.status).toBe(200);
+    expect(read).not.toContain('datos/2026-12/contratos/indice.json');
+  });
+
+  it.each([
+    ['is not JSON', '{'],
+    ['does not fit its schema', JSON.stringify({ ...index, windowFrom: 'x' })],
+    ['has its years backwards', JSON.stringify({ ...index, windowFrom: 2027 })],
+  ])('answers 404 with reason unknown, never 503, if the index %s', async (_case, text) => {
+    const res = await app(await withIndex(text)).app.request('/api/contracts/CO1.PCCNTR.1');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      error: 'contract_not_found',
+      reason: 'unknown',
+      cut: '2026-12',
+    });
+  });
 
   it.each([
     'abc',

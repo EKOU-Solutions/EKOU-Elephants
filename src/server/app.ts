@@ -34,7 +34,18 @@ export function crearApp(db: Queryable, datos: ObjectStore = sinDatos) {
       return c.json({ error: 'territorio_no_encontrado' }, 404);
     if (err instanceof MunicipioNoEncontrado)
       return c.json({ error: 'municipio_no_encontrado' }, 404);
-    if (err instanceof ContractNotFound) return c.json({ error: 'contract_not_found' }, 404);
+    if (err instanceof ContractNotFound) {
+      const { reason, cut, window } = err.detail;
+      return c.json(
+        {
+          error: 'contract_not_found',
+          reason,
+          ...(cut ? { cut } : {}),
+          ...(window ? { windowFrom: window.from, windowTo: window.to } : {}),
+        },
+        404,
+      );
+    }
     if (err instanceof DepartamentoNoEncontrado)
       return c.json({ error: 'departamento_no_encontrado' }, 404);
     if (err instanceof AnioInvalido)

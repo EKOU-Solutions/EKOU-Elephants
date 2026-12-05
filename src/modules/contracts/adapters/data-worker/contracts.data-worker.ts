@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import type { ContractReader } from '../../application/ports/contract-reader';
-import { ContractDataUnavailable, type ContractRecord } from '../../domain/contract';
+import {
+  ContractDataUnavailable,
+  type ContractIndex,
+  type ContractRecord,
+} from '../../domain/contract';
 
 /** Read files by key, so tests can use an in-memory fake instead of the data Worker. */
 export interface ObjectStore {
@@ -21,6 +25,11 @@ export interface ObjectStore {
  * - A file is gzip: one contract per line, and every line starts with `{"id":"<id>",`.
  * - The contracts of the map window are published (the cut year and the five previous ones,
  *   dbt var `anios_ventana`). An older id is not in its group: 404, like an id that does not exist.
+ * - Beside the groups, `indice.json` says what the cut knows about its ids: the window
+ *   (`windowFrom`, `windowTo`) and, for the sequential SECOP II ids, the largest one (`maxId`) and
+ *   the 1st percentile of the window's first year (`windowStartId`). It is read only on a miss, to
+ *   tell an id older than the window from one newer than the cut; if it is missing or does not fit
+ *   its schema, the reason is `unknown` and the request does not fail.
  */
 const GROUPS = 4_096;
 
@@ -35,6 +44,19 @@ export async function groupOf(id: string): Promise<string> {
 export async function contractKey(cut: string, id: string): Promise<string> {
   return `datos/${cut}/contratos/${await groupOf(id)}.ndjson.gz`;
 }
+
+export const indexKey = (cut: string) => `datos/${cut}/contratos/indice.json`;
+
+const year = z.number().int().min(2000).max(2100);
+const secopIIId = z.number().int().nonnegative().nullable();
+// Not strict: the pipeline may add fields to the index without breaking the API.
+const indexSchema: z.ZodType<ContractIndex> = z
+  .object({
+    windowFrom: year,
+    windowTo: year,
+    secopII: z.object({ maxId: secopIIId, windowStartId: secopIIId }),
+  })
+  .refine((index) => index.windowFrom <= index.windowTo);
 
 const place = (code: RegExp) =>
   z.object({ code: z.string().regex(code), name: z.string().min(1) }).strict();
@@ -132,6 +154,16 @@ export function contractsFromData(store: ObjectStore): ContractReader {
       // The key only: the content of the line never goes to the logs.
       if (!result.success) throw new ContractDataUnavailable(`${key} fails the contract`);
       return result.data;
+    },
+    async index(cut) {
+      try {
+        const file = await store.get(indexKey(cut));
+        if (!file) return null;
+        const result = indexSchema.safeParse(JSON.parse(await file.text()));
+        return result.success ? result.data : null;
+      } catch {
+        return null;
+      }
     },
   };
 }

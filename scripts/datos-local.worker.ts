@@ -3,7 +3,8 @@
 // sirve con la misma ruta que el Worker de producción (`/datos/...`). Vite lo recarga si cambian.
 // Los contratos (`contratos/*.ndjson`, TASK-12) también: en local van solo unos pocos grupos de
 // muestra, sin comprimir para poder leerlos y editarlos. Como en producción los grupos son gzip
-// (`<grupo>.ndjson.gz`), este Worker los comprime al servirlos.
+// (`<grupo>.ndjson.gz`), este Worker los comprime al servirlos. `contratos/indice.json`, si está,
+// se sirve como cualquier JSON: la API lo lee para decir por qué falta un contrato.
 const archivos = import.meta.glob<string>('../datos-locales/datos/**/*.{json,ndjson}', {
   query: '?raw',
   import: 'default',

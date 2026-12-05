@@ -7,6 +7,7 @@ import {
   loadContract,
   share,
   tabTitle,
+  withOrigin,
 } from './ContractScreen';
 
 const CUT = { corte: '2026-11', fechaCorte: '2026-11-07' };
@@ -93,6 +94,71 @@ describe('loadContract', () => {
       });
   });
 
+  it('a 404 may say why: older than the window, or newer than the cut with its date', async () => {
+    const before = {
+      error: 'contract_not_found',
+      reason: 'before_window',
+      cut: '2026-11',
+      windowFrom: 2021,
+      windowTo: 2026,
+    };
+    const cut = { status: 200, body: CUT };
+    expect(
+      await load({ [CONTRACT_URL]: { status: 404, body: before }, '/api/mapa/corte': cut }),
+    ).toEqual({
+      status: 'not_found',
+      origin: 'link',
+      why: {
+        reason: 'before_window',
+        id: 'CO1.PCCNTR.7954915',
+        source: 'secop_ii',
+        windowFrom: 2021,
+        windowTo: 2026,
+      },
+    });
+    const after = {
+      error: 'contract_not_found',
+      reason: 'after_cut',
+      cut: '2026-11',
+    };
+    expect(
+      await load({ [CONTRACT_URL]: { status: 404, body: after }, '/api/mapa/corte': cut }),
+    ).toMatchObject({
+      why: {
+        reason: 'after_cut',
+        id: 'CO1.PCCNTR.7954915',
+        source: 'secop_ii',
+        cut: '2026-11',
+        cutDate: '2026-11-07',
+      },
+    });
+    // The date of another cut is never used: only the month.
+    const other = { status: 200, body: { corte: '2026-12', fechaCorte: '2026-12-05' } };
+    expect(
+      await load({ [CONTRACT_URL]: { status: 404, body: after }, '/api/mapa/corte': other }),
+    ).toMatchObject({
+      why: {
+        reason: 'after_cut',
+        id: 'CO1.PCCNTR.7954915',
+        source: 'secop_ii',
+        cut: '2026-11',
+        cutDate: undefined,
+      },
+    });
+  });
+
+  it.each([
+    { error: 'contract_not_found', reason: 'unknown', cut: '2026-11' },
+    { error: 'contract_not_found', reason: 'before_window' }, // without its window
+    { error: 'contract_not_found', reason: 'after_cut' }, // without its cut
+    'not an object',
+  ])('a 404 without a usable reason is the generic message: %j', async (body) => {
+    expect(await load({ [CONTRACT_URL]: { status: 404, body } })).toEqual({
+      status: 'not_found',
+      origin: 'link',
+    });
+  });
+
   it('a path without an id does not exist, and the API is not asked', async () => {
     const { fetcher, asked } = fakeFetch({});
     expect(await loadContract(null, 'app', new AbortController().signal, fetcher)).toEqual({
@@ -176,11 +242,35 @@ describe('share and copy', () => {
 describe('tabTitle', () => {
   it('names the contract and its entity, or says what the page is', () => {
     expect(tabTitle({ status: 'ready', contract: pastoContract })).toBe(
-      'Contrato de obra · ALCALDIA DE PASTO · EKOU Elephants',
+      'Contrato de obra · ALCALDIA DE PASTO',
     );
     expect(tabTitle({ status: 'loading' })).toBe('Contrato · EKOU Elephants');
     expect(tabTitle({ status: 'not_found', origin: 'link' })).toBe(
       'No encontramos ese contrato · EKOU Elephants',
     );
+    expect(
+      tabTitle({
+        status: 'not_found',
+        origin: 'link',
+        why: { reason: 'after_cut', id: 'CO1.PCCNTR.1', source: 'secop_ii', cut: '2026-11' },
+      }),
+    ).toBe('Puede que este contrato sea más nuevo que nuestros datos · EKOU Elephants');
+  });
+});
+
+describe('withOrigin', () => {
+  it('a served «no existe» keeps why it is missing when the browser says where the person came from', () => {
+    const why = {
+      reason: 'after_cut',
+      id: 'CO1.PCCNTR.1',
+      source: 'secop_ii',
+      cut: '2026-11',
+    } as const;
+    expect(withOrigin({ status: 'not_found', origin: 'link', why }, 'app')).toEqual({
+      status: 'not_found',
+      origin: 'app',
+      why,
+    });
+    expect(withOrigin({ status: 'unavailable' }, 'app')).toEqual({ status: 'unavailable' });
   });
 });

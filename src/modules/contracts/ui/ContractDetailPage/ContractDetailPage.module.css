@@ -119,22 +119,15 @@
   min-width: 0;
 }
 
-.figure {
-  font-size: var(--el-size-figure-mobile);
-  line-height: var(--el-line-figure);
-  font-weight: var(--el-weight-heading);
+/* «datos al 7 nov 2026» never splits. */
+.nowrap {
+  white-space: nowrap;
 }
 
-/* No value: the hatch key plus the words, never 0. */
-.noData {
-  display: flex;
-  align-items: center;
-  gap: var(--el-space-12);
-}
-
-.noDataKey {
-  width: var(--el-space-24);
-  height: var(--el-space-24);
+/* The short link to SECOP, right under the source of the value: only on a phone (spec §7,
+   decision 7). On its own line, so the date never wraps around a 44 px control. */
+.sourceLink {
+  display: block;
 }
 
 .signals {
@@ -208,6 +201,13 @@
   white-space: nowrap;
 }
 
+.idWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--el-space-8);
+}
+
 .endActions {
   display: grid;
   gap: var(--el-space-12);
@@ -230,8 +230,8 @@
     font-size: var(--el-size-title);
   }
 
-  .figure {
-    font-size: var(--el-size-figure);
+  .sourceLink {
+    display: none;
   }
 
   .main h2 {

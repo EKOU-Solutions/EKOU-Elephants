@@ -1,9 +1,7 @@
 // Wording and formats of the contract detail page (docs/design/pages/contract-detail/spec.md §2 and §6).
-import { formatNumber } from '../../../components/ui/format';
+import { exactPesos, formatNumber, shortPesos } from '../../../components/ui/format';
 import type { ContractDetail, ContractSource, ContractStatus } from '../domain/contract';
 
-const CENTS = 100;
-const MILLION = 1_000_000;
 const DAY_MS = 86_400_000;
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -12,24 +10,8 @@ export const SOURCE_NAME: Record<ContractSource, string> = {
   secop_ii: 'SECOP II',
 };
 
-/** Cents → «$ 67.815.383». */
-export function exactPesos(cents: number): string {
-  return `$ ${formatNumber(Math.round(cents / CENTS), 0)}`;
-}
-
-/** Cents → «$ 67,8 millones», «$ 8,8 billones»; under a million, the exact value. */
-export function shortPesos(cents: number): string {
-  const pesos = Math.round(cents / CENTS);
-  if (Math.abs(pesos) < MILLION) return exactPesos(cents);
-  // Rounded first, so 999.999,96 millions reads «1 billón» and not «1.000.000 millones».
-  const millions = Math.round(pesos / (MILLION / 10)) / 10;
-  const [amount, one, many] =
-    Math.abs(millions) >= MILLION
-      ? [millions / MILLION, 'billón', 'billones']
-      : [millions, 'millón', 'millones'];
-  const text = formatNumber(amount, 1);
-  return `$ ${text} ${text === '1' ? one : many}`;
-}
+// The pesos formats live with the UI catalog: `KeyFigure` shows amounts too.
+export { exactPesos, shortPesos };
 
 /** «2025-06-09» → «9 jun 2025». Reads the text, so no time zone can move the day. */
 export function shortDate(iso: string): string {
@@ -47,6 +29,59 @@ export function cutLabel(cut: string, cutDate?: string): string {
   if (cutDate) return `datos al ${shortDate(cutDate)}`;
   const [y, m] = cut.split('-').map(Number);
   return `datos de ${MONTHS[(m ?? 1) - 1]} ${y}`;
+}
+
+/** The `h1` of a missing contract. «Puede que»: newer than the cut is an estimate from the id. */
+export const notFoundTitle = (reason?: string) =>
+  reason === 'after_cut'
+    ? 'Puede que este contrato sea más nuevo que nuestros datos'
+    : 'No encontramos ese contrato';
+
+/** «al 7 dic 2026»; without the cut date, only the month: «de dic 2026». */
+export function cutWhen(cut: string, cutDate?: string): string {
+  return cutLabel(cut, cutDate).replace(/^datos /, '');
+}
+
+/** How far the data goes: «van hasta el» + «7 dic 2026»; without the cut date, «son» + «de dic 2026». */
+export function dataReach(cut: string, cutDate?: string): { verb: string; when: string } {
+  const when = cutWhen(cut, cutDate);
+  return when.startsWith('al ')
+    ? { verb: 'van hasta el', when: when.slice(3) }
+    : { verb: 'son', when };
+}
+
+/**
+ * Where to look a contract up in SECOP when EKOU does not have it: the public search of each
+ * system. Neither takes the number in the address, so the page shows it next to the link.
+ */
+export const SOURCE_SEARCH_URL: Record<ContractSource, string> = {
+  secop_i: 'https://www.contratos.gov.co/consultas/inicioConsulta.do',
+  secop_ii: 'https://community.secop.gov.co/Public/Tendering/ContractNoticeManagement/Index',
+};
+
+/** The system of an id: SECOP II ids are «CO1.PCCNTR.<n>», SECOP I ids are four numbers. */
+export const sourceOfId = (id: string): ContractSource =>
+  id.includes('.PCCNTR.') ? 'secop_ii' : 'secop_i';
+
+const NUMBER_WORDS = [
+  '',
+  'un',
+  'dos',
+  'tres',
+  'cuatro',
+  'cinco',
+  'seis',
+  'siete',
+  'ocho',
+  'nueve',
+  'diez',
+];
+
+/** 2021, 2026 → «los últimos seis años»: the years of the window, in words. */
+export function windowYears(from: number, to: number): string {
+  const years = to - from + 1;
+  if (years === 1) return `${to}`;
+  return `los últimos ${NUMBER_WORDS[years] ?? formatNumber(years, 0)} años`;
 }
 
 /** Lower case and without accents: SECOP I and II write the same word differently. */
@@ -76,9 +111,12 @@ export function headline(type: string | null): string {
   return (type && HEADLINE[fold(type)]) || 'Contrato';
 }
 
-/** «{titular} · {entidad} · EKOU Elephants». */
+/**
+ * «{titular} · {entidad}», without the brand: a search result cuts near 60 characters and the
+ * entity matters more (Jouler, 2026-12-05). The brand goes in `og:site_name`.
+ */
 export function pageTitle(contract: Pick<ContractDetail, 'type' | 'buyer'>): string {
-  return `${headline(contract.type)} · ${contract.buyer.name} · EKOU Elephants`;
+  return `${headline(contract.type)} · ${contract.buyer.name}`;
 }
 
 /**
@@ -190,7 +228,8 @@ export function valueText(amounts: ContractDetail['amounts']): ValueText {
         initial === null ? '' : ` Se firmó por ${exactPesos(initial)}.`
       }`,
     };
-  if (current === 0) return { ...plain, figure: null, sentence: 'SECOP lo registra sin valor.' };
+  if (current === 0)
+    return { ...plain, figure: null, sentence: `SECOP lo registra por ${exactPesos(0)}.` };
   const figure = shortPesos(current);
   const now = exactPesos(current);
   // A signed value of $ 0 is a gap of the record, not a price: it reads as unknown.
@@ -227,6 +266,11 @@ export const STATUS_TEXT: Record<ContractStatus, string> = {
     'Ya pasó la fecha de fin y SECOP no registra el cierre. Es común: muchas entidades no registran el cierre.',
 };
 
+/** «1 día», «273 días», «1.460 días». */
+export function dayCount(days: number): string {
+  return days === 1 ? '1 día' : `${formatNumber(days, 0)} días`;
+}
+
 export interface TermSegments {
   /** From the start to the end the contract had when signed (end minus the added days). */
   initial: { days: number; start: string; end: string };
@@ -253,4 +297,18 @@ export function termSegments(dates: ContractDetail['dates']): TermSegments | nul
     initial: { days: total - addedDays, start: start.slice(0, 10), end: initialEnd },
     added: { days: addedDays, end: end.slice(0, 10) },
   };
+}
+
+/**
+ * The whole term as one span, from the start to the end, when no days were added (spec §7,
+ * decision 8). Null when it must not be drawn: added days (two spans instead), no start or end,
+ * or an end that is not after the start.
+ */
+export function singleTerm(
+  dates: ContractDetail['dates'],
+): { days: number; start: string; end: string } | null {
+  const { start, end, addedDays } = dates;
+  if (!start || !end || (addedDays !== null && addedDays > 0)) return null;
+  const days = Math.round((utcDay(end) - utcDay(start)) / DAY_MS);
+  return days > 0 ? { days, start: start.slice(0, 10), end: end.slice(0, 10) } : null;
 }

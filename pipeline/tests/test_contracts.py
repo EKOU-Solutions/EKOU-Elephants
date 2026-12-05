@@ -11,8 +11,11 @@ import pytest
 from ekou_pipeline.cli import main
 from ekou_pipeline.contracts import (
     GROUPS,
+    INDEX,
     PACKAGES,
+    WINDOW_YEARS,
     contract_detail,
+    contract_index,
     export_contracts,
     group_of,
     pack,
@@ -133,7 +136,7 @@ def test_export_writes_each_contract_in_its_group(tmp_path: Path) -> None:
 
     assert (report.contracts, report.files) == (2, 2)
     assert sorted(p.name for p in out.iterdir()) == sorted(
-        ["corte.json", *(f"{group_of(i)}.ndjson.gz" for i in (COMPANY, PERSON))]
+        ["corte.json", INDEX, *(f"{group_of(i)}.ndjson.gz" for i in (COMPANY, PERSON))]
     )
     line = gzip.decompress((out / f"{group_of(PERSON)}.ndjson.gz").read_bytes()).decode()
     assert line.startswith(f'{{"id":"{PERSON}",') and line.endswith("\n")
@@ -152,12 +155,72 @@ def test_export_refuses_another_cut(tmp_path: Path) -> None:
     assert not (tmp_path / "out").exists()
 
 
+def _signed(contract_id: str, year: int, source: str = "secop_ii") -> dict[str, object]:
+    return {**_ROW, "id": contract_id, "source": source, "signed_on": date(year, 6, 1)}
+
+
+def _index_of(rows: list[dict[str, object]], corte: str = "2026-12") -> dict[str, object]:
+    with duckdb.connect() as conn:
+        conn.execute("create table contract_detail (id varchar, source varchar, signed_on date)")
+        conn.executemany(
+            "insert into contract_detail values (?, ?, ?)",
+            [(r["id"], r["source"], r["signed_on"]) for r in rows],
+        )
+        return contract_index(conn, corte=corte)
+
+
+def test_index_has_the_window_and_the_secop_ii_bounds() -> None:
+    # 2021 is the first year of the window of 2026: its 1st percentile, not its minimum, so one
+    # old id among two hundred does not pull the bound down.
+    rows = [_signed("CO1.PCCNTR.900", 2021)]
+    rows += [_signed(f"CO1.PCCNTR.{2_100_000 + n}", 2021) for n in range(199)]
+    rows += [_signed("CO1.PCCNTR.10238604", 2026), _signed("CO1.PCCNTR.50", 2016)]
+    rows += [_signed("CO2.PCCNTR.99999999", 2026)]  # another prefix: not in the sequence
+    # SECOP I ids do not count: their year is in the id.
+    rows += [_signed("99-1-99999999999-1", 2021, "secop_i")]
+    assert _index_of(rows) == {
+        "windowFrom": 2021,
+        "windowTo": 2026,
+        "secopII": {"maxId": 10_238_604, "windowStartId": 2_100_000},
+    }
+
+
+def test_window_years_match_the_gold_model() -> None:
+    # The export cannot see dbt vars: its window must be the default of `contract_detail`.
+    model = Path(__file__).parents[1] / "transform/models/gold/contract_detail.sql"
+    assert f"var('anios_ventana', {WINDOW_YEARS})" in model.read_text()
+
+
+def test_index_window_follows_the_cut_and_survives_no_secop_ii() -> None:
+    index = _index_of([_signed(PERSON, 2027, "secop_i")], corte="2027-01")
+    assert index == {
+        "windowFrom": 2022,
+        "windowTo": 2027,
+        "secopII": {"maxId": None, "windowStartId": None},
+    }
+
+
+def test_export_writes_the_index(tmp_path: Path) -> None:
+    database = tmp_path / "ekou.duckdb"
+    _warehouse(database)
+    out = tmp_path / "contratos"
+    with duckdb.connect(str(database), read_only=True) as conn:
+        export_contracts(conn, corte="2026-11", out_dir=out)
+    # The warehouse has one SECOP II contract, signed in 2025: no id for the window's first year.
+    assert json.loads((out / INDEX).read_text()) == {
+        "windowFrom": 2021,
+        "windowTo": 2026,
+        "secopII": {"maxId": 7954915, "windowStartId": None},
+    }
+
+
 def test_pack_puts_every_group_in_one_archive(tmp_path: Path) -> None:
     groups = tmp_path / "grupos"
     groups.mkdir()
     names = ["0000.ndjson.gz", "03ff.ndjson.gz", "0400.ndjson.gz", "0fff.ndjson.gz"]
     for name in names:
         (groups / name).write_bytes(gzip.compress(b"{}\n"))
+    (groups / INDEX).write_text("{}\n")
 
     packages = pack(groups, tmp_path / "publicacion")
 
@@ -167,7 +230,7 @@ def test_pack_puts_every_group_in_one_archive(tmp_path: Path) -> None:
         with tarfile.open(package) as tar:
             packed.append(tar.getnames())
     assert packed == [
-        ["0000.ndjson.gz", "03ff.ndjson.gz"],
+        [INDEX, "0000.ndjson.gz", "03ff.ndjson.gz"],
         ["0400.ndjson.gz"],
         [],
         ["0fff.ndjson.gz"],
@@ -183,4 +246,7 @@ def test_cli_exports_and_packs(
     out = capsys.readouterr().out.splitlines()
     assert json.loads(out[0])["contracts"] == 2
     assert len(list((tmp_path / "contratos/2026-11").glob("*.ndjson.gz"))) == 2
-    assert (tmp_path / "publicacion/2026-11/contratos-0.tar").exists()
+    with tarfile.open(tmp_path / "publicacion/2026-11/contratos-0.tar") as tar:
+        assert INDEX in tar.getnames()
+    # Only inside the package: a loose JSON of the Release would land beside the map files.
+    assert not (tmp_path / "publicacion/2026-11" / INDEX).exists()

@@ -7,6 +7,8 @@ for the current and the previous year) go in ``GROUPS`` files instead of one fil
 
     <out_dir>/<group>.ndjson.gz    one contract per line, as the API returns it (without ``cut``),
                                    compressed with gzip
+    <out_dir>/indice.json          what the cut knows about its ids (``contract_index``), so the
+                                   API can say why a contract is missing
 
 The group comes from the contract id alone (``group_of``), so the API opens exactly one file per
 request. Every line starts with ``{"id":"<id>",``: the API decompresses the file, finds its line
@@ -18,8 +20,9 @@ of CPU per request. ``GROUPS`` leaves room for two cuts in the data Worker: whil
 published, a request that read the previous ``latest.json`` still finds its files.
 
 ``pack`` puts the groups in a few ``.tar`` files for the Release, which takes loose files only.
-They are not compressed again: the groups already are. The monthly cut unpacks them into
-``datos/<cut>/contratos/`` of the data Worker.
+They are not compressed again: the groups already are. ``indice.json`` goes in the first package,
+not loose: a loose ``*.json`` of the Release would land beside the map files. The monthly cut
+unpacks the packages into ``datos/<cut>/contratos/`` of the data Worker.
 """
 
 import gzip
@@ -48,6 +51,17 @@ PACKAGES = 4
 """Release files. Each stays far below the 2 GiB limit of a Release asset."""
 
 _BATCH = 20_000
+
+INDEX = "indice.json"
+
+WINDOW_YEARS = 5
+"""Years before the cut year in the window. Mirrors ``var('anios_ventana', 5)`` of the gold model
+``contract_detail``: the export does not see dbt vars, and the window is a product decision. A
+test fails if the two differ."""
+
+WINDOW_START_PERCENTILE = 0.01
+"""SECOP II ids below this percentile of the window's first year look older than the window. A few
+contracts of that year have old ids (processes opened years before), so not the minimum."""
 
 # The group in SQL: the same rule as `group_of`, so DuckDB can sort by it.
 _GROUP_SQL = f"(('0x' || substr(sha256(id), 1, 4))::int * {GROUPS} // 65536)"
@@ -161,6 +175,40 @@ def contract_detail(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def contract_index(conn: duckdb.DuckDBPyConnection, *, corte: str) -> dict[str, Any]:
+    """What the cut knows about its ids, for the API to tell why a contract is missing.
+
+    SECOP II ids (``CO1.PCCNTR.<n>``; other prefixes are left out) are sequential: an ``n``
+    above ``maxId`` looks newer than the cut, one below ``windowStartId`` (the 1st percentile of
+    the window's first year) looks older than the window. SECOP I ids start with the two-digit
+    year of the process, so the API needs only the window. Heuristics: the page says them as likely.
+    """
+    window_to = int(corte[:4])
+    window_from = window_to - WINDOW_YEARS
+    row = conn.execute(
+        r"""
+        with ids as (
+            select
+                cast(regexp_extract(id, '\.PCCNTR\.(\d+)$', 1) as bigint) as n,
+                year(signed_on) as signed_year
+            from contract_detail
+            where source = 'secop_ii' and regexp_matches(id, '^CO1\.PCCNTR\.\d+$')
+        )
+        select
+            max(n),
+            quantile_disc(n, ?) filter (where signed_year = ?)
+        from ids
+        """,
+        [WINDOW_START_PERCENTILE, window_from],
+    ).fetchone()
+    max_id, window_start_id = row if row else (None, None)
+    return {
+        "windowFrom": window_from,
+        "windowTo": window_to,
+        "secopII": {"maxId": max_id, "windowStartId": window_start_id},
+    }
+
+
 def _rows(conn: duckdb.DuckDBPyConnection) -> Iterator[tuple[int, dict[str, Any]]]:
     # Column names come from a constant, never from user input.
     cursor = conn.execute(
@@ -177,8 +225,8 @@ def export_contracts(conn: duckdb.DuckDBPyConnection, *, corte: str, out_dir: Pa
 
     # Only our own files: `out_dir` may be a folder that holds other things.
     out_dir.mkdir(parents=True, exist_ok=True)
-    for old in [*out_dir.glob("*.ndjson"), *out_dir.glob("*.ndjson.gz")]:
-        old.unlink()
+    for old in [*out_dir.glob("*.ndjson"), *out_dir.glob("*.ndjson.gz"), out_dir / INDEX]:
+        old.unlink(missing_ok=True)
     contracts = files = size = 0
     for grp, rows in groupby(_rows(conn), key=lambda item: item[0]):
         lines = [
@@ -191,19 +239,34 @@ def export_contracts(conn: duckdb.DuckDBPyConnection, *, corte: str, out_dir: Pa
         contracts += len(lines)
         files += 1
         size += len(data)
+    index = contract_index(conn, corte=corte)
+    (out_dir / INDEX).write_text(json.dumps(index, separators=(",", ":")) + "\n")
     report = ExportReport(contracts=contracts, files=files, bytes=size)
-    log.info("contracts.export", corte=corte, contratos=contracts, archivos=files, bytes=size)
+    log.info(
+        "contracts.export",
+        corte=corte,
+        contratos=contracts,
+        archivos=files,
+        bytes=size,
+        indice=index,
+    )
     return report
 
 
 def pack(groups_dir: Path, out_dir: Path) -> list[Path]:
-    """Packs the group files in ``PACKAGES`` archives, ``contratos-<n>.tar``, by file name."""
+    """Packs the group files in ``PACKAGES`` archives, ``contratos-<n>.tar``, by file name.
+
+    ``indice.json``, if there is one, goes in the first archive.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     files = sorted(groups_dir.glob("*.ndjson.gz"))
+    index = groups_dir / INDEX
     written: list[Path] = []
     for n in range(PACKAGES):
         path = out_dir / f"contratos-{n}.tar"
         with tarfile.open(path, "w") as tar:
+            if n == 0 and index.exists():
+                tar.add(index, arcname=INDEX)
             for file in files:
                 if int(file.name.split(".")[0], 16) * PACKAGES // GROUPS == n:
                     tar.add(file, arcname=file.name)

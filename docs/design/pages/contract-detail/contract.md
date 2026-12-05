@@ -28,6 +28,8 @@ SECOP I y II → pipeline (silver `contratos`) → gold `contrato_detalle` → e
 | 4 | Retraso (`retraso_dias`) | **No va en el detalle.** Es una alerta: entra por el flujo de señales y patrones (TASK-13) |
 | 5 | Orden con TASK-11 | El detalle se entrega con su **URL propia** y el enlace queda listo. El criterio «se abre desde la lista» se cierra cuando TASK-11 exista |
 
+**Fin inicial (`originalEnd`):** no se publica por ahora (Jouler, 2026-12-05; pregunta abierta 2 de [spec.md](spec.md#7-preguntas-abiertas)). La página calcula el fin inicial como el fin menos los días agregados.
+
 ### Decisión 1: opciones que se compararon
 
 | Opción | Costo | Cabe hoy | Contra |
@@ -62,7 +64,7 @@ Reemplaza la anterior (Jouler, 2026-12-05). Que un año entero desaparezca de go
 
 - **Detalle:** se publican todos los contratos de la ventana del mapa, el año del corte y los cinco anteriores (variable de dbt `anios_ventana`, 2021–2026 en 2026). Todo contrato que el mapa cuenta, y que la lista de TASK-11 muestre, tiene su detalle. La API lo lee del Worker de datos, lo arma y lo deja en caché, como antes.
 - **Solo el corte vigente lleva contratos:** con los dos cortes no cabrían, junto con las listas de TASK-11, en los 20.000 archivos del plan gratuito. Del corte anterior queda solo el mapa.
-- **Contratos anteriores a la ventana:** no salen en el mapa ni en las listas, así que solo se llega a ellos con un enlace directo. La API responde `404 contract_not_found` y la página debe explicar que EKOU muestra contratos desde el primer año de la ventana (pendiente de diseño).
+- **Contratos anteriores a la ventana:** no salen en el mapa ni en las listas, así que solo se llega a ellos con un enlace directo. La API responde `404 contract_not_found` con `reason: "before_window"` cuando el número lo sugiere, y la página explica que mostramos los contratos de los últimos seis años (ver «Errores», 2026-12-05).
 - **Opciones descartadas:** consultar datos.gov.co desde la API para los años antiguos (opción E: dependencia y riesgo reputacional), y pagar Workers (USD 5 al mes) para que quepan dos cortes.
 
 | | Dos años (versión anterior) | Seis años (ahora) |
@@ -86,7 +88,7 @@ Reemplaza la anterior (Jouler, 2026-12-05). Que un año entero desaparezca de go
 | Fechas | ISO 8601 (`"2025-06-09"`) |
 | Municipio y departamento | Código DIVIPOLA como texto, con su cero inicial |
 | Dato faltante | `null`, nunca `0`. La interfaz muestra «Sin datos» |
-| Errores | `{ "error": "<código>" }` con un código estable |
+| Errores | `{ "error": "<código>" }` con un código estable; el 404 agrega `reason` |
 
 ## Endpoint
 
@@ -98,7 +100,7 @@ Reemplaza la anterior (Jouler, 2026-12-05). Que un año entero desaparezca de go
 | --- | --- | --- |
 | 200 | `ContractDetail` | El contrato está en el corte vigente |
 | 400 | `{ "error": "invalid_contract_id" }` | El id no cumple el patrón. No se consultan los datos |
-| 404 | `{ "error": "contract_not_found" }` | El id es válido y no está en el corte vigente |
+| 404 | `{ "error": "contract_not_found", "reason": "…", "cut": "2026-12" }` | El id es válido y no está en el corte vigente. `reason` dice por qué parece faltar (ver «Errores») |
 | 503 | `{ "error": "corte_no_disponible" }` | No hay corte publicado o un archivo no cumple el esquema (código que ya existe) |
 
 Caché: `public, max-age=300, stale-while-revalidate=86400`, como el mapa.
@@ -147,6 +149,31 @@ type Supplier =
   | { kind: 'natural_person' }    // TASK-08: sin nombre, sin documento, sin seudónimo
   | { kind: 'unknown' };          // SECOP no trae el documento
 ```
+
+### Errores
+
+Pedido de Jouler, 2026-12-05: que «no existe» distinga un contrato anterior a la ventana de uno que todavía no llega al corte.
+
+```ts
+type NotFound =
+  | { error: 'contract_not_found'; reason: 'before_window'; cut: string; windowFrom: number; windowTo: number }
+  | { error: 'contract_not_found'; reason: 'after_cut' | 'unknown'; cut: string };
+```
+
+| `reason` | Cuándo | La página dice |
+| --- | --- | --- |
+| `before_window` | SECOP II: el número `n` de `CO1.PCCNTR.<n>` es menor que `secopII.windowStartId`. SECOP I: el año de dos cifras con que empieza el id (`20-…` → 2020) es anterior a `windowFrom` | «Parece un contrato anterior a {windowFrom}…» y la búsqueda de SECOP |
+| `after_cut` | SECOP II: `n` es mayor que `secopII.maxId`. SECOP I: el año del id es el siguiente al del corte | «Puede que este contrato sea más nuevo que nuestros datos…» con la fecha del corte |
+| `unknown` | Cualquier otro caso (también un id de SECOP II con otro prefijo que `CO1`, cuya numeración no está medida), o el corte no trae `indice.json` o no cumple su esquema. Nunca es un 503 | El mensaje genérico |
+
+- **Son estimaciones, no certezas,** y la página las dice como tales («Parece…»). Medido en el corte 2026-12 (`contract_detail`): los ids de SECOP II son consecutivos, el mayor es 10.238.604 y los contratos firmados en 2021 tienen `n` desde unos 2.100.000 en el percentil 1 (hay unos pocos ids más antiguos, de procesos abiertos años antes). En SECOP I, el año del id es el del proceso y coincide con el de la firma en el ~97 % de los contratos. Un contrato de la ventana sin municipio confiable no tiene detalle y suele caer en `unknown`.
+- **Índice del corte:** `export-contracts` escribe `datos/<corte>/contratos/indice.json` junto a los grupos y lo empaqueta en `contratos-0.tar` (no suelto en el Release, para que no se mezcle con los JSON del mapa):
+
+  ```json
+  { "windowFrom": 2021, "windowTo": 2026, "secopII": { "maxId": 10238604, "windowStartId": 2100000 } }
+  ```
+
+  `windowTo` es el año del corte y `windowFrom`, ese año menos cinco (la misma ventana que `anios_ventana` en dbt; una prueba del pipeline falla si difieren). `maxId` y `windowStartId` cuentan solo los ids `CO1.PCCNTR.<n>` y son `null` si el corte no trae contratos de SECOP II (o del primer año). La API lo lee **solo cuando no encuentra el contrato**; si falta o no se puede leer, responde `unknown`.
 
 ### Ejemplo (contrato real del corte 2026-11)
 
@@ -223,7 +250,7 @@ Cambios pequeños que salieron de los datos reales; no cambian las decisiones:
 
 ## Archivos publicados
 
-`datos/<corte>/contratos/<grupo>.ndjson.gz`: 4.096 archivos del corte vigente, comprimidos con gzip, cada uno con unos 1.680 contratos de la ventana del mapa, uno por línea, con la forma `ContractDetail` sin `cut`.
+`datos/<corte>/contratos/<grupo>.ndjson.gz` (y `indice.json`, ver «Errores»): 4.096 archivos del corte vigente, comprimidos con gzip, cada uno con unos 1.680 contratos de la ventana del mapa, uno por línea, con la forma `ContractDetail` sin `cut`.
 
 - **Grupo:** los primeros 16 bits del SHA-256 del `id`, llevados a 4.096 grupos, en hexadecimal de cuatro cifras (`CO1.PCCNTR.7954915` → `0bc2`). La regla está en `pipeline/src/ekou_pipeline/contracts.py` y en `src/modules/contracts/adapters/data-worker/`; una prueba en cada lado fija los mismos valores.
 - **Línea:** empieza siempre por `{"id":"<id>",`. La API descomprime el grupo, busca esa línea como texto y solo analiza esa, para no gastar CPU en el archivo entero.

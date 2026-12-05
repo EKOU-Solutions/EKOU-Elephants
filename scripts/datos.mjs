@@ -88,8 +88,10 @@ function archivosDelRelease(corte) {
 
 /**
  * Baja el detalle de los contratos de un corte y lo deja en `<destino>/contratos/<grupo>.ndjson.gz`,
- * como lo lee la API. Lo usan el corte mensual (job `datos`) y `npm run corte:armar` (ADR 0003),
- * para que las dos formas de publicar lleven los contratos. Un Release anterior a TASK-12 no trae
+ * como lo lee la API, con `contratos/indice.json` (viaja en `contratos-0.tar`; la API lo lee para
+ * decir por qué falta un contrato). Se extrae todo lo que traen los paquetes, sin filtrar. Lo
+ * usan el corte mensual (job `datos`) y `npm run corte:armar` (ADR 0003), para que las dos formas
+ * de publicar lleven los contratos. Un Release anterior a TASK-12 no trae
  * los paquetes: avisa y devuelve false; sus contratos responden 404.
  */
 export function descargarContratos(corte, destino, run = ejecutar, listar = archivosDelRelease) {

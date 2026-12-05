@@ -9,6 +9,8 @@ import {
 } from './ContractDetailPage/ContractDetailPage.fixtures';
 import {
   cutLabel,
+  cutWhen,
+  dayCount,
   exactPesos,
   headline,
   methodText,
@@ -19,8 +21,11 @@ import {
   STATUS_TEXT,
   shortDate,
   shortPesos,
+  singleTerm,
+  sourceOfId,
   termSegments,
   valueText,
+  windowYears,
 } from './contractText';
 
 const amounts = (over: Partial<ContractDetail['amounts']>): ContractDetail['amounts'] => ({
@@ -89,7 +94,7 @@ describe('headline', () => {
 
   it('builds the tab title', () => {
     expect(pageTitle({ type: 'Obra', buyer: { name: 'ALCALDIA DE PASTO', taxId: null } })).toBe(
-      'Contrato de obra · ALCALDIA DE PASTO · EKOU Elephants',
+      'Contrato de obra · ALCALDIA DE PASTO',
     );
   });
 });
@@ -172,7 +177,7 @@ describe('valueText', () => {
       figure: null,
       noData: false,
       unreliable: false,
-      sentence: 'SECOP lo registra sin valor.',
+      sentence: 'SECOP lo registra por $ 0.',
     });
   });
 
@@ -241,6 +246,53 @@ describe('termSegments', () => {
     expect(termSegments(dates({ end: '2025-07-01' }))).toBeNull();
     expect(termSegments(dates({ addedDays: 448 }))).toBeNull();
     expect(termSegments(dates({ addedDays: 900 }))).toBeNull();
+  });
+});
+
+describe('singleTerm', () => {
+  const dates = (over: Partial<ContractDetail['dates']>): ContractDetail['dates'] => ({
+    signed: '2025-02-17',
+    start: '2025-03-05',
+    end: '2025-09-05',
+    addedDays: null,
+    ...over,
+  });
+
+  it('is one span from the start to the end when no days were added', () => {
+    expect(singleTerm(dates({}))).toEqual({ days: 184, start: '2025-03-05', end: '2025-09-05' });
+    expect(singleTerm(dates({ addedDays: 0 }))).toEqual(singleTerm(dates({})));
+  });
+
+  it('is not drawn with added days, a missing date or an end that is not after the start', () => {
+    expect(singleTerm(dates({ addedDays: 10 }))).toBeNull();
+    expect(singleTerm(dates({ start: null }))).toBeNull();
+    expect(singleTerm(dates({ end: null }))).toBeNull();
+    expect(singleTerm(dates({ end: '2025-03-05' }))).toBeNull();
+    expect(singleTerm(dates({ end: '2025-01-01' }))).toBeNull();
+  });
+
+  it('counts days in es-CO', () => {
+    expect([dayCount(1), dayCount(273), dayCount(1460)]).toEqual([
+      '1 día',
+      '273 días',
+      '1.460 días',
+    ]);
+  });
+});
+
+describe('not found', () => {
+  it('says the window in words and the cut by its date, or its month', () => {
+    expect(windowYears(2021, 2026)).toBe('los últimos seis años');
+    expect(windowYears(2022, 2027)).toBe('los últimos seis años');
+    expect(windowYears(2026, 2026)).toBe('2026');
+    expect(windowYears(2001, 2026)).toBe('los últimos 26 años');
+    expect(cutWhen('2026-12', '2026-12-07')).toBe('al 7 dic 2026');
+    expect(cutWhen('2026-12')).toBe('de dic 2026');
+  });
+
+  it('knows the system of an id', () => {
+    expect(sourceOfId('CO1.PCCNTR.1')).toBe('secop_ii');
+    expect(sourceOfId('20-12-1-1')).toBe('secop_i');
   });
 });
 
