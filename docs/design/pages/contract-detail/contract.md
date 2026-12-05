@@ -22,7 +22,7 @@ SECOP I y II → pipeline (silver `contratos`) → gold `contrato_detalle` → e
 
 | # | Decisión | Qué se decidió |
 | --- | --- | --- |
-| 1 | Dónde se guardan los contratos | **Worker de datos, en grupos** (opción A), **solo del año del corte y el anterior**, comprimidos con gzip. Ver «Actualización 2026-12-05» |
+| 1 | Dónde se guardan los contratos | **Worker de datos, en grupos** (opción A), con los **seis años de la ventana del mapa**, comprimidos con gzip y solo en el corte vigente. La API nunca consulta SECOP. Ver «Actualización 2026-12-05 (2)» |
 | 2 | Idioma de la API | **Inglés**: rutas, campos y códigos de error. Los nombres de las rutas podrían pasar a español más adelante. Comentarios explicativos en español solo si de verdad hacen falta |
 | 3 | Adiciones y suspensiones | **Solo el resumen** que ya trae silver, mientras no exista el detalle. La lista con fecha y motivo es de fase 2 |
 | 4 | Retraso (`retraso_dias`) | **No va en el detalle.** Es una alerta: entra por el flujo de señales y patrones (TASK-13) |
@@ -40,7 +40,7 @@ SECOP I y II → pipeline (silver `contratos`) → gold `contrato_detalle` → e
 
 Límites de Neon y D1 consultados el 2026-11-17 en [neon.com/docs/introduction/plans](https://neon.com/docs/introduction/plans), [D1: límites](https://developers.cloudflare.com/d1/platform/limits/) y [D1: precios](https://developers.cloudflare.com/d1/platform/pricing/).
 
-### Actualización 2026-12-05: solo dos años y grupos comprimidos
+### Actualización 2026-12-05: solo dos años y grupos comprimidos (reemplazada por la siguiente)
 
 El equipo decidió que el selector de año de los contratos empiece con 2026 y 2025. El detalle publica solo los contratos firmados en el año del corte y el anterior (variable de dbt `anios_contratos`, por defecto 1); el mapa y los resúmenes conservan su ventana completa.
 
@@ -55,6 +55,26 @@ El equipo decidió que el selector de año de los contratos empiece con 2026 y 2
 - **Contratos más antiguos:** su `id` no está en el grupo, así que la API responde `404 contract_not_found`, como con un `id` que no existe. Qué muestra la página en ese caso (por ejemplo, «por ahora publicamos contratos de 2025 y 2026») pasa por el flujo de diseño.
 - **Más años después, sin pagar:** un segundo Worker de datos solo de archivos estáticos para los años anteriores, que se actualiza con menos frecuencia. Cada Worker tiene su propio límite de 20.000 archivos. La API lo consulta cuando el contrato no está en el del corte. Con el plan de pago de Workers (USD 5 al mes, exige tarjeta) el límite sube a 100.000 archivos por Worker y cabría todo en uno ([límites](https://developers.cloudflare.com/workers/platform/limits/), consultado el 2026-12-05).
 - **Armar en el navegador los años antiguos no reduce el peso:** la página igual le pide el contrato a la API, y la API necesita los datos en algún lado. Lo que cambia el peso es dónde se guardan, no dónde se arma la página.
+
+### Actualización 2026-12-05 (2): los seis años del mapa, sin consultar SECOP
+
+Reemplaza la anterior (Jouler, 2026-12-05). Que un año entero desaparezca de golpe en enero no es aceptable, y la app **nunca** consulta SECOP mientras alguien la usa: si datos.gov.co se cae o cambia un dato, no puede afectar lo que mostramos (riesgo reputacional). Por eso:
+
+- **Detalle:** se publican todos los contratos de la ventana del mapa, el año del corte y los cinco anteriores (variable de dbt `anios_ventana`, 2021–2026 en 2026). Todo contrato que el mapa cuenta, y que la lista de TASK-11 muestre, tiene su detalle. La API lo lee del Worker de datos, lo arma y lo deja en caché, como antes.
+- **Solo el corte vigente lleva contratos:** con los dos cortes no cabrían, junto con las listas de TASK-11, en los 20.000 archivos del plan gratuito. Del corte anterior queda solo el mapa.
+- **Contratos anteriores a la ventana:** no salen en el mapa ni en las listas, así que solo se llega a ellos con un enlace directo. La API responde `404 contract_not_found` y la página debe explicar que EKOU muestra contratos desde el primer año de la ventana (pendiente de diseño).
+- **Opciones descartadas:** consultar datos.gov.co desde la API para los años antiguos (opción E: dependencia y riesgo reputacional), y pagar Workers (USD 5 al mes) para que quepan dos cortes.
+
+| | Dos años (versión anterior) | Seis años (ahora) |
+| --- | --- | --- |
+| Contratos (corte 2026-12, medido) | 2.247.142 | 6.874.351, igual a la suma del mapa para 2021–2026 |
+| Peso con gzip | 389 MB | 1,15 GB |
+| Export en un equipo local | 65 s | 3 min 18 s |
+| Archivos | 4.096 por corte, en los dos cortes | 4.096, solo en el vigente (cada uno de unos 280 kB) |
+| Archivos del Worker de datos | unos 11.700 | unos 6.400, más unos 8.900 de las listas de TASK-11 (estimado): unos 15.300 de 20.000 |
+
+- **Subida al Worker de datos del PR #51 (2026-12-05):** 5.252 archivos y 1,1 GB en 68 s. Veintiún contratos al azar de 2021 a 2026, de SECOP I y II, respondieron 200 en la API del preview en 0,1–0,7 s.
+- **CPU:** descomprimir un grupo de seis años y analizar una línea tomó 1,7 ms de mediana y 4,1 ms en el percentil 90 en un equipo local (Node). El tope del plan gratuito es 10 ms por petición. En el Worker no está medido.
 
 ## Convenciones
 
@@ -203,12 +223,12 @@ Cambios pequeños que salieron de los datos reales; no cambian las decisiones:
 
 ## Archivos publicados
 
-`datos/<corte>/contratos/<grupo>.ndjson.gz`: 4.096 archivos por corte, comprimidos con gzip, cada uno con unos 550 contratos del año del corte y el anterior, uno por línea, con la forma `ContractDetail` sin `cut`.
+`datos/<corte>/contratos/<grupo>.ndjson.gz`: 4.096 archivos del corte vigente, comprimidos con gzip, cada uno con unos 1.680 contratos de la ventana del mapa, uno por línea, con la forma `ContractDetail` sin `cut`.
 
 - **Grupo:** los primeros 16 bits del SHA-256 del `id`, llevados a 4.096 grupos, en hexadecimal de cuatro cifras (`CO1.PCCNTR.7954915` → `0bc2`). La regla está en `pipeline/src/ekou_pipeline/contracts.py` y en `src/modules/contracts/adapters/data-worker/`; una prueba en cada lado fija los mismos valores.
 - **Línea:** empieza siempre por `{"id":"<id>",`. La API descomprime el grupo, busca esa línea como texto y solo analiza esa, para no gastar CPU en el archivo entero.
-- **Medido con el corte 2026-11 (2026-11-18), con los seis años y sin comprimir:** 6.778.189 contratos, 7,9 GB en total. El export tardó 1,5 minutos y el empaquetado otro tanto. Con dos años y gzip no está medido sobre un corte real (ver la actualización de la decisión 1).
+- **Medido con el corte 2026-11 (2026-11-18), con los seis años y sin comprimir:** 6.778.189 contratos, 7,9 GB en total. El export tardó 1,5 minutos y el empaquetado otro tanto. Con los seis años y gzip, el corte 2026-12 da 1,15 GB (ver «Actualización 2026-12-05 (2)»).
 - **Release:** los grupos viajan en cuatro archivos `contratos-<n>.tar` (`ekou-pipeline export-contracts --pack`), porque el Release solo admite archivos sueltos. No se comprimen otra vez: los grupos ya son gzip.
-- **Los dos cortes publicados** llevan contratos en el Worker de datos: durante el cambio de corte, una petición que leyó el `latest.json` anterior sigue encontrando su grupo.
+- **Solo el corte vigente** lleva contratos en el Worker de datos. Durante el cambio de corte, una petición que leyó el `latest.json` anterior puede no encontrar su grupo y responde 404 una vez; la caché de la página evita que se repita.
 
-No comprobado: cuánto tarda Cloudflare en subir unos 0,8 GB (dos cortes) a un Worker de archivos estáticos del plan gratuito. Su documentación no fija un límite de peso total. Probarlo exige desplegar en la cuenta de EKOU, con un Worker de datos de PR.
+Comprobado el 2026-12-05: Cloudflare aceptó 1,1 GB en un Worker de archivos estáticos del plan gratuito (el de datos del PR #51), en 68 s. Su documentación no fija un límite de peso total.

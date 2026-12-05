@@ -16,10 +16,11 @@ export interface ObjectStore {
  * These rules mirror the pipeline and must change together with it:
  *
  * - The file of a contract comes from its id alone: the first 16 bits of its SHA-256, scaled to
- *   GROUPS, in hex. GROUPS leaves room for two cuts in the data Worker.
+ *   GROUPS, in hex. Only the current cut carries contracts, to stay under the file limit of the
+ *   data Worker on the free plan.
  * - A file is gzip: one contract per line, and every line starts with `{"id":"<id>",`.
- * - Only the contracts of the cut year and the previous one are published (dbt var
- *   `anios_contratos`). An older id is not in its group: 404, like an id that does not exist.
+ * - The contracts of the map window are published (the cut year and the five previous ones,
+ *   dbt var `anios_ventana`). An older id is not in its group: 404, like an id that does not exist.
  */
 const GROUPS = 4_096;
 

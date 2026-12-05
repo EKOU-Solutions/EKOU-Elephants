@@ -411,12 +411,12 @@ Para probar con datos propios en un preview, como antes: `npm run datos:descarga
 
 ### Detalle de los contratos (TASK-12)
 
-`GET /api/contracts/:id` lee `datos/AAAA-MM/contratos/<grupo>.ndjson.gz` del Worker de datos: 4.096 archivos gzip por corte, solo con los contratos del año del corte y el anterior ([contrato](design/pages/contract-detail/contract.md#archivos-publicados)). Medido el 2026-12-05 con el corte 2026-12: 2.247.142 contratos, 389 MB, export de 65 s y subida de 55 s desde un equipo local.
+`GET /api/contracts/:id` lee `datos/AAAA-MM/contratos/<grupo>.ndjson.gz` del Worker de datos: 4.096 archivos gzip, solo del corte vigente, con los contratos de los seis años del mapa ([contrato](design/pages/contract-detail/contract.md#archivos-publicados)). Medido el 2026-12-05 con el corte 2026-12: 6.874.351 contratos, 1,15 GB, export de 3 min 18 s y subida de 68 s desde un equipo local.
 
 `corte-mensual.yml` los publica así:
 
-1. **Exportar** (job `corte`, paso «exportar»): después de `export-mapa`, `uv run ekou-pipeline export-contracts --corte AAAA-MM --pack` deja `contratos-0.tar` a `contratos-3.tar` (unos 94 MB cada uno) en la carpeta de publicación, y suben al Release con los demás archivos.
-2. **Desplegar** (job `datos`, paso «armar la publicación», con aprobación de `production`): para cada corte publicado, `descargarContratos` (`scripts/datos.mjs`, la misma función que usa `npm run corte:armar`) baja esos cuatro archivos y los desempaqueta en `datos/AAAA-MM/contratos/`. Un Release anterior a TASK-12 no los trae: se avisa y sus contratos responden 404. Con dos cortes son unos 10.500 archivos; el paso falla si pasan de 20.000, el límite por versión del Worker en el plan gratuito.
+1. **Exportar** (job `corte`, paso «exportar»): después de `export-mapa`, `uv run ekou-pipeline export-contracts --corte AAAA-MM --pack` deja `contratos-0.tar` a `contratos-3.tar` (unos 290 MB cada uno) en la carpeta de publicación, y suben al Release con los demás archivos.
+2. **Desplegar** (job `datos`, paso «armar la publicación», con aprobación de `production`): solo para el corte vigente, `descargarContratos` (`scripts/datos.mjs`, la misma función que usa `npm run corte:armar`) baja esos cuatro archivos y los desempaqueta en `datos/AAAA-MM/contratos/`. Un Release anterior a TASK-12 no los trae: se avisa y sus contratos responden 404. Son unos 6.400 archivos (unos 15.300 cuando lleguen las listas de TASK-11); el paso falla si pasan de 20.000, el límite por versión del Worker en el plan gratuito.
 
 En local, `npm run dev` sirve los grupos que copies a `datos-locales/datos/AAAA-MM/contratos/`, **descomprimidos** (`<grupo>.ndjson`): el Worker local los incluye como texto al compilar y los comprime al servirlos. Copia solo unos pocos.
 

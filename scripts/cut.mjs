@@ -84,7 +84,9 @@ export function assemblePublication({ referencia, carpeta }, run = ejecutar, lis
   for (const corte of ref.cortes) {
     const destino = join(raiz, 'datos', corte);
     descargarCorte(corte, destino, run);
-    descargarContratos(corte, destino, run, listar);
+    // Solo el vigente lleva contratos: con los seis años de la ventana, dos cortes no caben en
+    // los 20.000 archivos del plan gratuito, y la API los lee del vigente.
+    if (corte === ref.corte) descargarContratos(corte, destino, run, listar);
   }
   const vigente = join(raiz, 'datos', ref.corte);
   // Sin los JSON del mapa (`export-mapa`), la API y las páginas no tendrían de dónde leer.

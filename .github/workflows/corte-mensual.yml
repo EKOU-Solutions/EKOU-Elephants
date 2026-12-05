@@ -196,7 +196,7 @@ jobs:
           # Los JSON que lee la API del mapa (corte.json, municipios.json, departamentos.json; TASK-09),
           # en la misma carpeta: entran al Release y al Worker de datos con el resto.
           uv run ekou-pipeline export-mapa --corte "${{ steps.corte.outputs.corte }}"
-          # Detalle de los contratos del año del corte y el anterior (TASK-12): 4.096 grupos gzip en
+          # Detalle de los contratos de la ventana del mapa (TASK-12): 4.096 grupos gzip en
           # cuatro contratos-<n>.tar, en la misma carpeta, así que entran al Release con el resto.
           uv run ekou-pipeline export-contracts --corte "${{ steps.corte.outputs.corte }}" --pack
           cp data/reporte-extraccion.json "data/publicacion/${{ steps.corte.outputs.corte }}/"
@@ -271,8 +271,8 @@ jobs:
     needs: corte
     if: needs.corte.outputs.cortes != ''
     runs-on: ubuntu-latest
-    # Con los contratos se suben unos 0,8 GB (dos cortes): medido el 2026-12-05 desde un equipo
-    # local, un corte (389 MB) tardó 55 s.
+    # Con los contratos de la ventana (solo el corte vigente) se suben unos 1,2 GB: el 2026-12-05,
+    # desde un equipo local, 389 MB tardaron 55 s.
     timeout-minutes: 30
     # Los secretos de Cloudflare están en el environment `production`: cada publicación espera la
     # aprobación de uno de sus revisores (Settings → Environments, no este archivo).
@@ -319,8 +319,11 @@ jobs:
               tar -xzf "$raiz/datos/$corte/resumen.tar.gz" -C "$raiz/datos/$corte"
               rm -f "$raiz/datos/$corte/resumen.tar.gz"
             fi
-            # Detalle de los contratos (TASK-12): la misma función que `npm run corte:armar`
-            # (scripts/datos.mjs). Un Release anterior a TASK-12 no los trae: avisa y sigue.
+            # Detalle de los contratos (TASK-12), solo del corte vigente: con los seis años de la
+            # ventana, dos cortes no caben en los 20.000 archivos del plan gratuito. La misma función
+            # que `npm run corte:armar` (scripts/datos.mjs). Un Release anterior a TASK-12 no los
+            # trae: avisa y sigue.
+            [[ "$corte" == "$VIGENTE" ]] || continue
             CORTE="$corte" DESTINO="$raiz/datos/$corte" node --input-type=module -e '
               import { descargarContratos } from "./scripts/datos.mjs";
               if (!descargarContratos(process.env.CORTE, process.env.DESTINO))
