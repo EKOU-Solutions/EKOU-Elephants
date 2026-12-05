@@ -26,7 +26,9 @@ def _warehouse(rows: list[tuple[object, ...]], corte: str = "2026-11") -> duckdb
     return conn
 
 
-def _row(code: str, year: int, cid: str, cents: int | None, reliable: bool = True) -> tuple:
+def _row(
+    code: str, year: int, cid: str, cents: int | None, reliable: bool = True
+) -> tuple[object, ...]:
     return (code, year, cid, "secop_ii", "Obra", "ALCALDIA", date(year, 3, 1), cents, reliable)
 
 
