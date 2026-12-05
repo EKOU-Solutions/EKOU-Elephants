@@ -63,7 +63,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "astro": "7.4.12",
+    "astro": "7.4.14",
     "axe-core": "4.14.1",
     "lucide-react": "0.468.0",
     "mapshaper": "0.8.5",
