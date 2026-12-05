@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  readdirSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -69,6 +77,11 @@ describe('assemblePublication', () => {
     // Stand-in for `gh release download`: writes what the Release would have.
     const run = (comando, args, opciones) => {
       llamadas.push([comando, ...args].join(' '));
+      if (comando === 'tar' && args[1].startsWith('contratos-')) {
+        // Stand-in for extracting a contracts package into contratos/ (its cwd).
+        writeFileSync(join(opciones.cwd, `${args[1].slice(10, 11)}000.ndjson.gz`), 'gz');
+        return;
+      }
       if (comando === 'tar') {
         // Stand-in for extracting resumen.tar.gz into the cut folder (its cwd).
         mkdirSync(join(opciones.cwd, 'resumen'), { recursive: true });
@@ -77,6 +90,10 @@ describe('assemblePublication', () => {
       }
       const dir = args[args.indexOf('--dir') + 1];
       const corte = args[2].replace('corte-', '');
+      if (args.includes('contratos-*.tar')) {
+        for (const n of [0, 1]) writeFileSync(join(dir, `contratos-${n}.tar`), 'tar');
+        return;
+      }
       if (corte === '2026-11') writeFileSync(join(dir, 'resumen.tar.gz'), 'x');
       writeFileSync(
         join(dir, 'corte.json'),
@@ -92,15 +109,26 @@ describe('assemblePublication', () => {
         carpeta: raiz,
       },
       run,
+      // Only the current cut was published after TASK-12 and carries the contracts.
+      (corte) => (corte === '2026-11' ? ['corte.json', 'contratos-0.tar', 'contratos-1.tar'] : []),
     );
     const patrones = '--pattern *.json --pattern resumen.tar.gz';
     const vigente = join(raiz, 'datos', '2026-11');
     expect(llamadas).toEqual([
       `gh release download corte-2026-11 --dir ${vigente} ${patrones}`,
       'tar -xzf resumen.tar.gz',
+      `gh release download corte-2026-11 --dir ${join(vigente, 'contratos')} --pattern contratos-*.tar --clobber`,
+      'tar -xf contratos-0.tar',
+      'tar -xf contratos-1.tar',
       // Un corte anterior a los resúmenes no trae el paquete: no se extrae nada.
       `gh release download corte-2026-10 --dir ${join(raiz, 'datos', '2026-10')} ${patrones}`,
     ]);
+    // Los contratos quedan desempaquetados y los paquetes no se publican.
+    expect(readdirSync(join(vigente, 'contratos')).sort()).toEqual([
+      '0000.ndjson.gz',
+      '1000.ndjson.gz',
+    ]);
+    expect(existsSync(join(raiz, 'datos', '2026-10', 'contratos'))).toBe(false);
     // Los resúmenes quedan extraídos y el paquete no se publica.
     expect(existsSync(join(vigente, 'resumen', '05001.json'))).toBe(true);
     expect(existsSync(join(vigente, 'resumen.tar.gz'))).toBe(false);
@@ -128,6 +156,7 @@ describe('assemblePublication', () => {
       assemblePublication(
         { referencia: { corte: '2026-11', publicado: P, cortes: ['2026-11'] }, carpeta: raiz },
         run,
+        () => [],
       ),
     ).toThrow('se reprocesó después de la revisión');
   });
@@ -143,6 +172,7 @@ describe('assemblePublication', () => {
       assemblePublication(
         { referencia: { corte: '2026-11', publicado: P, cortes: ['2026-11'] }, carpeta: raiz },
         run,
+        () => [],
       ),
     ).toThrow('no trae corte.json, departamentos.json, municipios.json');
   });

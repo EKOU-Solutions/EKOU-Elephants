@@ -2,6 +2,8 @@ name: corte-mensual
 
 # Extrae, transforma y publica el corte mensual de contratación pública (ADR 0002, decisión 4).
 # extract → transform (pruebas de dbt) → compuertas de calidad → export → Release → Worker de datos.
+# El detalle de los contratos (TASK-12) viaja en el Release como contratos-<n>.tar y el Worker de
+# datos lo sirve en datos/<corte>/contratos/<grupo>.ndjson.gz.
 # Cada ejecución queda pública en la pestaña Actions; cada corte aprobado, en un Release y en el
 # Worker `ekou-elephants-datos`, que la API lee por el binding DATOS (docs/ci-cd.md).
 
@@ -194,6 +196,9 @@ jobs:
           # Los JSON que lee la API del mapa (corte.json, municipios.json, departamentos.json; TASK-09),
           # en la misma carpeta: entran al Release y al Worker de datos con el resto.
           uv run ekou-pipeline export-mapa --corte "${{ steps.corte.outputs.corte }}"
+          # Detalle de los contratos del año del corte y el anterior (TASK-12): 4.096 grupos gzip en
+          # cuatro contratos-<n>.tar, en la misma carpeta, así que entran al Release con el resto.
+          uv run ekou-pipeline export-contracts --corte "${{ steps.corte.outputs.corte }}" --pack
           cp data/reporte-extraccion.json "data/publicacion/${{ steps.corte.outputs.corte }}/"
           ls -lh "data/publicacion/${{ steps.corte.outputs.corte }}"
           cat "data/publicacion/${{ steps.corte.outputs.corte }}/resumen.md" >> "$GITHUB_STEP_SUMMARY"
@@ -266,7 +271,9 @@ jobs:
     needs: corte
     if: needs.corte.outputs.cortes != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Con los contratos se suben unos 0,8 GB (dos cortes): medido el 2026-12-05 desde un equipo
+    # local, un corte (389 MB) tardó 55 s.
+    timeout-minutes: 30
     # Los secretos de Cloudflare están en el environment `production`: cada publicación espera la
     # aprobación de uno de sus revisores (Settings → Environments, no este archivo).
     environment: production
@@ -312,6 +319,13 @@ jobs:
               tar -xzf "$raiz/datos/$corte/resumen.tar.gz" -C "$raiz/datos/$corte"
               rm -f "$raiz/datos/$corte/resumen.tar.gz"
             fi
+            # Detalle de los contratos (TASK-12): la misma función que `npm run corte:armar`
+            # (scripts/datos.mjs). Un Release anterior a TASK-12 no los trae: avisa y sigue.
+            CORTE="$corte" DESTINO="$raiz/datos/$corte" node --input-type=module -e '
+              import { descargarContratos } from "./scripts/datos.mjs";
+              if (!descargarContratos(process.env.CORTE, process.env.DESTINO))
+                console.log(`::warning::el Release corte-${process.env.CORTE} no trae el detalle de los contratos`);
+            '
           done
           # El puntero sale de la misma función que `npm run datos:descargar` (scripts/datos.mjs).
           RAIZ="$raiz" node --input-type=module -e '
@@ -322,8 +336,16 @@ jobs:
             writeFileSync(`${RAIZ}/datos/latest.json`, `${JSON.stringify(puntero, null, 2)}\n`);
           '
           cat "$raiz/datos/latest.json"
-          find "$raiz" -type f | sort
-          echo "Worker de datos: cortes $CORTES; latest.json → $VIGENTE" >> "$GITHUB_STEP_SUMMARY"
+          # Con los contratos son miles de archivos: se listan solo los demás y se cuentan todos. El
+          # Worker admite 20.000 archivos por versión en el plan gratuito.
+          find "$raiz" -type f -not -path '*/contratos/*' | sort
+          total=$(find "$raiz" -type f | wc -l)
+          echo "Archivos del Worker de datos: $total"
+          if (( total > 20000 )); then
+            echo "::error::$total archivos: el plan gratuito admite 20.000 por versión del Worker"
+            exit 1
+          fi
+          echo "Worker de datos: cortes $CORTES; latest.json → $VIGENTE; $total archivos" >> "$GITHUB_STEP_SUMMARY"
 
       - name: desplegar ekou-elephants-datos
         env:

@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { descargarCorte, punteroLatest, validarCorte } from './datos.mjs';
+import { descargarContratos, descargarCorte, punteroLatest, validarCorte } from './datos.mjs';
 
 const RAIZ_REPO = fileURLToPath(new URL('..', import.meta.url));
 export const REFERENCE = 'pipeline/worker-datos/corte-vigente.json';
@@ -77,13 +77,14 @@ const ejecutar = (comando, args, opciones = {}) =>
  * `datos/<corte>/` (con los resúmenes extraídos en `resumen/` y `resumen-departamento/`) y
  * `datos/latest.json` del vigente. Borra la carpeta antes (también sus páginas).
  */
-export function assemblePublication({ referencia, carpeta }, run = ejecutar) {
+export function assemblePublication({ referencia, carpeta }, run = ejecutar, listar = undefined) {
   const ref = validateReference(referencia);
   const raiz = resolve(RAIZ_REPO, carpeta);
   rmSync(raiz, { recursive: true, force: true });
   for (const corte of ref.cortes) {
     const destino = join(raiz, 'datos', corte);
     descargarCorte(corte, destino, run);
+    descargarContratos(corte, destino, run, listar);
   }
   const vigente = join(raiz, 'datos', ref.corte);
   // Sin los JSON del mapa (`export-mapa`), la API y las páginas no tendrían de dónde leer.

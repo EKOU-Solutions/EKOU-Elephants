@@ -73,6 +73,50 @@ export function descargarCorte(corte, destino, run = ejecutar) {
   for (const archivo of NO_PUBLICABLES) rmSync(join(destino, archivo), { force: true });
 }
 
+// El detalle de los contratos (TASK-12) viaja en el Release como contratos-<n>.tar.
+const PAQUETE_CONTRATOS = /^contratos-\d+\.tar$/;
+
+/** Los nombres de los archivos del Release de un corte. */
+function archivosDelRelease(corte) {
+  const salida = execFileSync(
+    'gh',
+    ['release', 'view', `corte-${corte}`, '--json', 'assets', '--jq', '.assets[].name'],
+    { encoding: 'utf8' },
+  );
+  return salida.split('\n').filter(Boolean);
+}
+
+/**
+ * Baja el detalle de los contratos de un corte y lo deja en `<destino>/contratos/<grupo>.ndjson.gz`,
+ * como lo lee la API. Lo usan el corte mensual (job `datos`) y `npm run corte:armar` (ADR 0003),
+ * para que las dos formas de publicar lleven los contratos. Un Release anterior a TASK-12 no trae
+ * los paquetes: avisa y devuelve false; sus contratos responden 404.
+ */
+export function descargarContratos(corte, destino, run = ejecutar, listar = archivosDelRelease) {
+  if (!listar(corte).some((nombre) => PAQUETE_CONTRATOS.test(nombre))) {
+    console.warn(`El Release corte-${corte} no trae el detalle de los contratos.`);
+    return false;
+  }
+  const carpeta = join(destino, 'contratos');
+  mkdirSync(carpeta, { recursive: true });
+  run('gh', [
+    'release',
+    'download',
+    `corte-${corte}`,
+    '--dir',
+    carpeta,
+    '--pattern',
+    'contratos-*.tar',
+    '--clobber',
+  ]);
+  for (const paquete of readdirSync(carpeta).filter((nombre) => PAQUETE_CONTRATOS.test(nombre))) {
+    // Ruta relativa y con `cwd`, como el paquete de resúmenes.
+    run('tar', ['-xf', paquete], { cwd: carpeta });
+    rmSync(join(carpeta, paquete), { force: true });
+  }
+  return true;
+}
+
 /** Mismo formato que publica el corte mensual (TASK-15). */
 export function punteroLatest(corte, archivos, publicado = new Date().toISOString()) {
   return {

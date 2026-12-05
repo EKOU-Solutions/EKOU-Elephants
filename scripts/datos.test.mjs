@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   carpetaParaSubir,
+  descargarContratos,
   configWorkerPr,
   copiarDatos,
   descargar,
@@ -133,6 +134,32 @@ describe('subirPreview', () => {
       workers_dev: false,
       preview_urls: false,
     });
+  });
+});
+
+describe('descargarContratos', () => {
+  it('un Release sin paquetes de contratos avisa y no baja nada', () => {
+    const run = vi.fn();
+    expect(descargarContratos('2026-11', carpetaTemporal(), run, () => ['corte.json'])).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('baja los paquetes y los desempaqueta en contratos/', () => {
+    const destino = carpetaTemporal();
+    const run = vi.fn((comando, args, opciones) => {
+      if (comando === 'gh') {
+        const dir = args[args.indexOf('--dir') + 1];
+        writeFileSync(join(dir, 'contratos-0.tar'), 'tar');
+      } else writeFileSync(join(opciones.cwd, '0bc2.ndjson.gz'), 'gz');
+    });
+    const listar = () => ['corte.json', 'contratos-0.tar'];
+    expect(descargarContratos('2026-12', destino, run, listar)).toBe(true);
+    expect(run.mock.calls.map(([c, a]) => [c, ...a].join(' '))).toEqual([
+      `gh release download corte-2026-12 --dir ${join(destino, 'contratos')} --pattern contratos-*.tar --clobber`,
+      'tar -xf contratos-0.tar',
+    ]);
+    expect(existsSync(join(destino, 'contratos/0bc2.ndjson.gz'))).toBe(true);
+    expect(existsSync(join(destino, 'contratos/contratos-0.tar'))).toBe(false);
   });
 });
 

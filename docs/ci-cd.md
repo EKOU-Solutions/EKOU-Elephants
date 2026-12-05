@@ -122,7 +122,7 @@ Un PR abierto antes de este cambio no trae Storybook en su build: su enlace mues
 
 ## Datos del corte mensual
 
-No se usa R2 (exige tarjeta de crédito). El corte mensual (TASK-15) publica los JSON (`datos/latest.json` y `datos/AAAA-MM/`) en un **Worker solo de archivos estáticos, `ekou-elephants-datos`**, sin URL pública, y guarda el histórico en los Releases `corte-AAAA-MM`. Desde el ADR 0003 no lo publica directamente: abre un PR que cambia la referencia al corte vigente y `app-deploy` lo publica al hacer merge (ver [publicación del corte](#publicación-del-corte-con-pr-y-preview)). La API lo lee con el binding `DATOS` (`env.DATOS.fetch(...)`, TASK-09).
+No se usa R2 (exige tarjeta de crédito). El corte mensual (TASK-15) publica los JSON (`datos/latest.json` y `datos/AAAA-MM/`) en un **Worker solo de archivos estáticos, `ekou-elephants-datos`**, sin URL pública, y guarda el histórico en los Releases `corte-AAAA-MM`. Hoy lo publica directamente el job `datos` de `corte-mensual.yml`, con la aprobación de un revisor del environment `production`. El ADR 0003 cambia eso por un PR del corte que `app-deploy` publica al hacer merge, pero esos cambios de workflows siguen pendientes (ver [cambios pendientes](#cambios-pendientes-en-los-workflows), TASK-22). La API lo lee con el binding `DATOS` (`env.DATOS.fetch(...)`, TASK-09).
 
 No pueden ir en el Worker de la app: los archivos estáticos pertenecen a cada versión desplegada, así que el siguiente merge a `main` los borraría. Con un Worker aparte, el corte despliega solo los datos y un merge despliega solo la app. Se validó el 2026-11-15 en la cuenta de EKOU: el binding funciona con un Worker solo de archivos estáticos, también sin URL pública, y un preview puede apuntar su binding a otro Worker. Un binding no puede apuntar al *preview* de otro Worker ([documentación](https://developers.cloudflare.com/workers/previews/)), por eso los datos propios de un PR van en un Worker aparte.
 
@@ -209,7 +209,7 @@ El umbral es una primera propuesta: el corte acumula desde el 1 de enero de la v
 
 ### Cambios pendientes en los workflows
 
-Los agentes no tocan `.github/workflows/`: una persona del equipo aplica estos cambios. Nada de esto se ha ejecutado en GitHub Actions; lo marcado **(sin verificar)** depende de Actions o de Cloudflare y hay que comprobarlo en el primer corte.
+Los agentes no tocan `.github/workflows/`: una persona del equipo aplica estos cambios. **Contratos (TASK-12):** `npm run corte:armar` ya baja el detalle de los contratos de cada corte (`descargarContratos` de `scripts/datos.mjs`), así que el flujo del ADR 0003 los publica igual que el job `datos` de hoy. Nada de esto se ha ejecutado en GitHub Actions; lo marcado **(sin verificar)** depende de Actions o de Cloudflare y hay que comprobarlo en el primer corte.
 
 **Configuración nueva**
 
@@ -409,24 +409,14 @@ Notas:
 
 Para probar con datos propios en un preview, como antes: `npm run datos:descargar`, `npm run paginas -- --sitio <URL del preview>` y `npm run datos:preview -- <pr>`, que sube `datos-locales/` completa, páginas incluidas, y marcar «Datos propios».
 
-### Detalle de los contratos (TASK-12): pendiente de activar
+### Detalle de los contratos (TASK-12)
 
-`GET /api/contracts/:id` lee `datos/AAAA-MM/contratos/<grupo>.ndjson.gz` del Worker de datos: 4.096 archivos gzip por corte, solo con los contratos del año del corte y el anterior, unos 0,4 GB estimados ([contrato](design/pages/contract-detail/contract.md#archivos-publicados)). El pipeline ya los genera, pero **el corte mensual todavía no los publica**: mientras tanto, la ruta responde `404 contract_not_found`. Activarlo exige cambiar `corte-mensual.yml` y el armado de la publicación (`scripts/cut.mjs armar`, ADR 0003), y lo hace una persona del equipo:
+`GET /api/contracts/:id` lee `datos/AAAA-MM/contratos/<grupo>.ndjson.gz` del Worker de datos: 4.096 archivos gzip por corte, solo con los contratos del año del corte y el anterior ([contrato](design/pages/contract-detail/contract.md#archivos-publicados)). Medido el 2026-12-05 con el corte 2026-12: 2.247.142 contratos, 389 MB, export de 65 s y subida de 55 s desde un equipo local.
 
-1. **Exportar:** después de `export-mapa`, correr `uv run ekou-pipeline export-contracts --corte AAAA-MM --pack`. Deja `contratos-0.tar` a `contratos-3.tar` en la carpeta de publicación, y suben al Release con los demás archivos.
-2. **Desplegar:** después de `npm run corte:armar` (que solo baja los `*.json` del Release), bajar esos cuatro archivos **de cada corte publicado** (`cortes` de la referencia) y desempaquetarlos en `datos/AAAA-MM/contratos/` de la carpeta de publicación. Con dos cortes, los 2 × 4.096 grupos, los 2 × 1.160 JSON de cada corte y las 1.155 páginas de cada lugar quedan cerca de 11.700 archivos de los 20.000 por Worker.
+`corte-mensual.yml` los publica así:
 
-```bash
-for corte in $CORTES; do  # los `cortes` de la referencia
-  gh release download "corte-$corte" --dir "$RUNNER_TEMP/contratos-$corte" --pattern 'contratos-*.tar'
-  mkdir -p "$raiz/datos/$corte/contratos"
-  for paquete in "$RUNNER_TEMP/contratos-$corte"/contratos-*.tar; do
-    tar -xf "$paquete" -C "$raiz/datos/$corte/contratos"
-  done
-done
-```
-
-Antes de activarlo en producción, pruébalo una vez con un Worker de datos de PR: no está comprobado cuánto tarda Cloudflare en subir los grupos de dos cortes (unos 0,8 GB estimados) en el plan gratuito.
+1. **Exportar** (job `corte`, paso «exportar»): después de `export-mapa`, `uv run ekou-pipeline export-contracts --corte AAAA-MM --pack` deja `contratos-0.tar` a `contratos-3.tar` (unos 94 MB cada uno) en la carpeta de publicación, y suben al Release con los demás archivos.
+2. **Desplegar** (job `datos`, paso «armar la publicación», con aprobación de `production`): para cada corte publicado, `descargarContratos` (`scripts/datos.mjs`, la misma función que usa `npm run corte:armar`) baja esos cuatro archivos y los desempaqueta en `datos/AAAA-MM/contratos/`. Un Release anterior a TASK-12 no los trae: se avisa y sus contratos responden 404. Con dos cortes son unos 10.500 archivos; el paso falla si pasan de 20.000, el límite por versión del Worker en el plan gratuito.
 
 En local, `npm run dev` sirve los grupos que copies a `datos-locales/datos/AAAA-MM/contratos/`, **descomprimidos** (`<grupo>.ndjson`): el Worker local los incluye como texto al compilar y los comprime al servirlos. Copia solo unos pocos.
 
