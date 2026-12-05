@@ -80,7 +80,7 @@ Por último, `export` escribe los archivos abiertos del corte en `data/publicaci
 uv run ekou-pipeline export --corte 2026-11
 ```
 
-`export-contracts` escribe el detalle de los contratos (TASK-12) para la API: los 6,8 M de contratos del mapa municipal, repartidos en 16.384 archivos en `data/contratos/<corte>/`. Con `--pack` los empaqueta además en cuatro `contratos-<n>.tar.gz` dentro de la carpeta de publicación, para el Release. Con el corte 2026-11 tarda unos 3 minutos y pesa 7,9 GB (1,2 GB empaquetado). El corte mensual todavía no lo ejecuta: ver [CI/CD](../docs/ci-cd.md#detalle-de-los-contratos-task-12-pendiente-de-activar).
+`export-contracts` escribe el detalle de los contratos (TASK-12) para la API: los contratos del mapa municipal firmados en el año del corte y el anterior (variable de dbt `anios_contratos`), unos 2,25 M, repartidos en 4.096 archivos gzip en `data/contratos/<corte>/`. Con `--pack` los empaqueta además en cuatro `contratos-<n>.tar` dentro de la carpeta de publicación, para el Release. Con los seis años de la ventana (corte 2026-11) tardaba unos 3 minutos y pesaba 7,9 GB sin comprimir; con dos años y gzip se estiman unos 0,4 GB. El corte mensual todavía no lo ejecuta: ver [CI/CD](../docs/ci-cd.md#detalle-de-los-contratos-task-12-pendiente-de-activar).
 
 ```bash
 uv run ekou-pipeline export-contracts --corte 2026-11 --pack

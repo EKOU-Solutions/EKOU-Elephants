@@ -22,7 +22,7 @@ SECOP I y II → pipeline (silver `contratos`) → gold `contrato_detalle` → e
 
 | # | Decisión | Qué se decidió |
 | --- | --- | --- |
-| 1 | Dónde se guardan los 6,78 M de contratos | **Worker de datos, en grupos** (opción A). Se mide el peso real antes de publicar |
+| 1 | Dónde se guardan los contratos | **Worker de datos, en grupos** (opción A), **solo del año del corte y el anterior**, comprimidos con gzip. Ver «Actualización 2026-12-05» |
 | 2 | Idioma de la API | **Inglés**: rutas, campos y códigos de error. Los nombres de las rutas podrían pasar a español más adelante. Comentarios explicativos en español solo si de verdad hacen falta |
 | 3 | Adiciones y suspensiones | **Solo el resumen** que ya trae silver, mientras no exista el detalle. La lista con fecha y motivo es de fase 2 |
 | 4 | Retraso (`retraso_dias`) | **No va en el detalle.** Es una alerta: entra por el flujo de señales y patrones (TASK-13) |
@@ -32,7 +32,7 @@ SECOP I y II → pipeline (silver `contratos`) → gold `contrato_detalle` → e
 
 | Opción | Costo | Cabe hoy | Contra |
 | --- | --- | --- | --- |
-| **A. Worker de datos, en grupos** (recomendada) | $ 0, sin tarjeta | Sí: 16.384 grupos de unos 480 kB | Hay que cambiar `corte-mensual.yml` (lo hace una persona). Peso medido el 2026-11-18: 7,9 GB; falta probar la publicación en Cloudflare |
+| **A. Worker de datos, en grupos** (elegida) | $ 0, sin tarjeta | Sí: 4.096 grupos gzip de unos 100 kB (dos años) | Hay que cambiar `corte-mensual.yml` (lo hace una persona). Con los seis años de la ventana eran 7,9 GB (medido el 2026-11-18) |
 | B. Cloudflare R2 | Gratis hasta un tope, con tarjeta | Sí | El equipo ya lo descartó por exigir tarjeta (`docs/ci-cd.md`) |
 | C. Neon PostgreSQL | Gratis hasta 1 GB por proyecto | No: se necesitan unos 8 GB | Habría que pagar o reducir la ventana a un año |
 | D. Cloudflare D1 | Gratis hasta 500 MB por base | No | El plan gratuito escribe 100.000 filas al día: cargar el corte tomaría meses |
@@ -40,7 +40,21 @@ SECOP I y II → pipeline (silver `contratos`) → gold `contrato_detalle` → e
 
 Límites de Neon y D1 consultados el 2026-11-17 en [neon.com/docs/introduction/plans](https://neon.com/docs/introduction/plans), [D1: límites](https://developers.cloudflare.com/d1/platform/limits/) y [D1: precios](https://developers.cloudflare.com/d1/platform/pricing/).
 
-Si la opción A falla por peso o por tiempo de publicación, la salida es acortar la ventana del detalle (2025–2026 son 2,2 M de contratos) y enlazar a SECOP los más antiguos.
+### Actualización 2026-12-05: solo dos años y grupos comprimidos
+
+El equipo decidió que el selector de año de los contratos empiece con 2026 y 2025. El detalle publica solo los contratos firmados en el año del corte y el anterior (variable de dbt `anios_contratos`, por defecto 1); el mapa y los resúmenes conservan su ventana completa.
+
+| | Antes (seis años) | Ahora (año del corte y el anterior) |
+| --- | --- | --- |
+| Contratos | 6,78 M (medido, corte 2026-11) | unos 2,25 M (estimado con el mapa del corte 2026-12: 1,16 M de 2025 y 1,09 M de 2026) |
+| Peso por corte | 7,9 GB sin comprimir | unos 2,6 GB sin comprimir, unos 0,4 GB con gzip (estimado con la compresión real del paquete de 2026-11, ×6,6) |
+| Archivos por corte | 16.384 de 480 kB | 4.096 gzip de unos 100 kB (unos 550 contratos cada uno) |
+| Cortes con contratos en el Worker | Solo el vigente | Los dos publicados: unos 11.700 archivos de 20.000, con espacio para las listas de TASK-11 |
+
+- **CPU:** descomprimir un grupo y buscar la línea tomó menos de 1,5 ms en un equipo local (Node, grupo sintético de 550 contratos). El tope del plan gratuito es 10 ms por petición. En el Worker no está medido.
+- **Contratos más antiguos:** su `id` no está en el grupo, así que la API responde `404 contract_not_found`, como con un `id` que no existe. Qué muestra la página en ese caso (por ejemplo, «por ahora publicamos contratos de 2025 y 2026») pasa por el flujo de diseño.
+- **Más años después, sin pagar:** un segundo Worker de datos solo de archivos estáticos para los años anteriores, que se actualiza con menos frecuencia. Cada Worker tiene su propio límite de 20.000 archivos. La API lo consulta cuando el contrato no está en el del corte. Con el plan de pago de Workers (USD 5 al mes, exige tarjeta) el límite sube a 100.000 archivos por Worker y cabría todo en uno ([límites](https://developers.cloudflare.com/workers/platform/limits/), consultado el 2026-12-05).
+- **Armar en el navegador los años antiguos no reduce el peso:** la página igual le pide el contrato a la API, y la API necesita los datos en algún lado. Lo que cambia el peso es dónde se guardan, no dónde se arma la página.
 
 ## Convenciones
 
@@ -189,12 +203,12 @@ Cambios pequeños que salieron de los datos reales; no cambian las decisiones:
 
 ## Archivos publicados
 
-`datos/<corte>/contratos/<grupo>.ndjson`: 16.384 archivos por corte, cada uno con unos 410 contratos, uno por línea, con la forma `ContractDetail` sin `cut`.
+`datos/<corte>/contratos/<grupo>.ndjson.gz`: 4.096 archivos por corte, comprimidos con gzip, cada uno con unos 550 contratos del año del corte y el anterior, uno por línea, con la forma `ContractDetail` sin `cut`.
 
-- **Grupo:** los primeros 16 bits del SHA-256 del `id`, llevados a 16.384 grupos, en hexadecimal de cuatro cifras (`CO1.PCCNTR.7954915` → `2f08`). La regla está en `pipeline/src/ekou_pipeline/contracts.py` y en `src/modules/contracts/adapters/data-worker/`; una prueba en cada lado fija los mismos valores.
-- **Línea:** empieza siempre por `{"id":"<id>",`. La API busca esa línea como texto y solo analiza esa, para no gastar CPU en el archivo entero.
-- **Medido con el corte 2026-11 (2026-11-18):** 6.778.189 contratos, 7,9 GB en total, 480 kB por archivo en promedio. El export tarda 1,5 minutos y el empaquetado otro tanto.
-- **Release:** los grupos viajan en cuatro archivos `contratos-<n>.tar.gz` de 300 MB cada uno (`ekou-pipeline export-contracts --pack`), porque el Release solo admite archivos sueltos.
-- **Solo el corte vigente** lleva contratos en el Worker de datos: dos cortes pasarían el límite de 20.000 archivos.
+- **Grupo:** los primeros 16 bits del SHA-256 del `id`, llevados a 4.096 grupos, en hexadecimal de cuatro cifras (`CO1.PCCNTR.7954915` → `0bc2`). La regla está en `pipeline/src/ekou_pipeline/contracts.py` y en `src/modules/contracts/adapters/data-worker/`; una prueba en cada lado fija los mismos valores.
+- **Línea:** empieza siempre por `{"id":"<id>",`. La API descomprime el grupo, busca esa línea como texto y solo analiza esa, para no gastar CPU en el archivo entero.
+- **Medido con el corte 2026-11 (2026-11-18), con los seis años y sin comprimir:** 6.778.189 contratos, 7,9 GB en total. El export tardó 1,5 minutos y el empaquetado otro tanto. Con dos años y gzip no está medido sobre un corte real (ver la actualización de la decisión 1).
+- **Release:** los grupos viajan en cuatro archivos `contratos-<n>.tar` (`ekou-pipeline export-contracts --pack`), porque el Release solo admite archivos sueltos. No se comprimen otra vez: los grupos ya son gzip.
+- **Los dos cortes publicados** llevan contratos en el Worker de datos: durante el cambio de corte, una petición que leyó el `latest.json` anterior sigue encontrando su grupo.
 
-No comprobado: que Cloudflare acepte 7,9 GB en un Worker de archivos estáticos del plan gratuito, y cuánto tarda en subirlos. Su documentación no fija un límite de peso total. Probarlo exige desplegar en la cuenta de EKOU.
+No comprobado: cuánto tarda Cloudflare en subir unos 0,8 GB (dos cortes) a un Worker de archivos estáticos del plan gratuito. Su documentación no fija un límite de peso total. Probarlo exige desplegar en la cuenta de EKOU, con un Worker de datos de PR.

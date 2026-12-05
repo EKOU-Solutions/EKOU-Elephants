@@ -82,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     export_contracts_cmd.add_argument(
         "--pack",
         action="store_true",
-        help="además empaqueta los grupos en contratos-<n>.tar.gz en la carpeta de publicación",
+        help="además empaqueta los grupos en contratos-<n>.tar en la carpeta de publicación",
     )
 
     compuertas = commands.add_parser(

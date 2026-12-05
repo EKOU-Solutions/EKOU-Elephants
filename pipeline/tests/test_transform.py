@@ -727,10 +727,17 @@ def test_every_contract_in_the_window_falls_in_one_level(
 def test_contract_detail_covers_the_contracts_of_the_municipal_map(
     warehouse: duckdb.DuckDBPyConnection,
 ) -> None:
-    # TASK-12: every contract counted in a municipality has a detail, and no other.
+    # TASK-12: every contract the map counts in a municipality in the cut year and the previous
+    # one (anios_contratos = 1) has a detail, and no other.
     detalle = warehouse.execute("select count(*) from contract_detail").fetchone()
-    mapa = warehouse.execute("select sum(contratos_ubicados) from mapa_municipios_corte").fetchone()
+    mapa = warehouse.execute(
+        "select sum(contratos) from mapa_municipios where anio_firma between 2025 and 2026"
+    ).fetchone()
     assert detalle is not None and mapa is not None and detalle[0] == mapa[0] > 0
+    fuera = warehouse.execute(
+        "select count(*) from contract_detail where year(signed_on) < 2025"
+    ).fetchone()
+    assert fuera == (0,)
 
 
 def test_contract_detail_never_identifies_a_natural_person(

@@ -2,7 +2,8 @@
 // estáticos en Workers auxiliares, así que incluye los JSON de datos-locales/ al compilar y los
 // sirve con la misma ruta que el Worker de producción (`/datos/...`). Vite lo recarga si cambian.
 // Los contratos (`contratos/*.ndjson`, TASK-12) también: en local van solo unos pocos grupos de
-// muestra, porque el corte completo pesa varios GB.
+// muestra, sin comprimir para poder leerlos y editarlos. Como en producción los grupos son gzip
+// (`<grupo>.ndjson.gz`), este Worker los comprime al servirlos.
 const archivos = import.meta.glob<string>('../datos-locales/datos/**/*.{json,ndjson}', {
   query: '?raw',
   import: 'default',
@@ -28,6 +29,11 @@ const paginaPorRuta = new Map(
 export default {
   async fetch(request: Request) {
     const ruta = new URL(request.url).pathname;
+    const grupo = ruta.endsWith('.ndjson.gz') ? porRuta.get(ruta.slice(0, -3)) : undefined;
+    if (grupo !== undefined)
+      return new Response(new Blob([grupo]).stream().pipeThrough(new CompressionStream('gzip')), {
+        headers: { 'Content-Type': 'application/gzip' },
+      });
     const texto = porRuta.get(ruta);
     if (texto !== undefined)
       return new Response(texto, {

@@ -4,19 +4,24 @@ import { ContractDataUnavailable, type ContractRecord } from '../../domain/contr
 
 /** Read files by key, so tests can use an in-memory fake instead of the data Worker. */
 export interface ObjectStore {
-  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  // `text` too: the same store gives the map module the published cut.
+  get(
+    key: string,
+  ): Promise<{ text(): Promise<string>; arrayBuffer(): Promise<ArrayBuffer> } | null>;
 }
 
 /**
- * The data Worker holds at most 20,000 files, so the pipeline publishes the contracts in GROUPS
- * files (`ekou-pipeline export-contracts`, pipeline/src/ekou_pipeline/contracts.py). These two
- * rules mirror the pipeline and must change together with it:
+ * The data Worker holds at most 20,000 files on the free plan, so the pipeline publishes the
+ * contracts in GROUPS files (`ekou-pipeline export-contracts`, pipeline/src/ekou_pipeline/contracts.py).
+ * These rules mirror the pipeline and must change together with it:
  *
  * - The file of a contract comes from its id alone: the first 16 bits of its SHA-256, scaled to
- *   GROUPS, in hex.
- * - A file has one contract per line, and every line starts with `{"id":"<id>",`.
+ *   GROUPS, in hex. GROUPS leaves room for two cuts in the data Worker.
+ * - A file is gzip: one contract per line, and every line starts with `{"id":"<id>",`.
+ * - Only the contracts of the cut year and the previous one are published (dbt var
+ *   `anios_contratos`). An older id is not in its group: 404, like an id that does not exist.
  */
-const GROUPS = 16_384;
+const GROUPS = 4_096;
 
 export async function groupOf(id: string): Promise<string> {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)));
@@ -27,7 +32,7 @@ export async function groupOf(id: string): Promise<string> {
 }
 
 export async function contractKey(cut: string, id: string): Promise<string> {
-  return `datos/${cut}/contratos/${await groupOf(id)}.ndjson`;
+  return `datos/${cut}/contratos/${await groupOf(id)}.ndjson.gz`;
 }
 
 const place = (code: RegExp) =>
@@ -85,6 +90,16 @@ const contractSchema: z.ZodType<ContractRecord> = z
   })
   .strict();
 
+/** The text of a gzip group file. Native code in the Worker: about a millisecond per group. */
+async function gunzip(bytes: ArrayBuffer, key: string): Promise<string> {
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).text();
+  } catch {
+    throw new ContractDataUnavailable(`${key} is not a valid gzip file`);
+  }
+}
+
 /** The line of `id` in a group file, or null. Only that line is parsed, not the whole file. */
 function lineOf(text: string, id: string): string | null {
   const prefix = `{"id":${JSON.stringify(id)},`;
@@ -104,7 +119,7 @@ export function contractsFromData(store: ObjectStore): ContractReader {
       const key = await contractKey(cut, id);
       const file = await store.get(key);
       if (!file) return null;
-      const line = lineOf(await file.text(), id);
+      const line = lineOf(await gunzip(await file.arrayBuffer(), key), id);
       if (line === null) return null;
       let raw: unknown;
       try {

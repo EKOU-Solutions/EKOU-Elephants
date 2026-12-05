@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   contractKey,
@@ -9,6 +10,8 @@ import { crearApp } from './app';
 import type { Queryable } from './db';
 
 const CUT = '2026-11';
+// A group file whose bytes are this text is sent as is, not compressed: a corrupt file.
+const CORRUPT = 'not gzip';
 // Real contract of cut 2026-11 (docs/design/pages/contract-detail/contract.md).
 const company = {
   id: 'CO1.PCCNTR.7954915',
@@ -82,7 +85,9 @@ function app(files: Record<string, string>) {
     async get(key) {
       read.push(key);
       const text = files[key];
-      return text === undefined ? null : { text: async () => text };
+      if (text === undefined) return null;
+      // Group files are gzip in the data Worker, like the pipeline writes them.
+      return new Response(key.endsWith('.gz') && !text.startsWith(CORRUPT) ? gzipSync(text) : text);
     },
   };
   return { app: crearApp(noDatabase, store), read };
@@ -92,8 +97,8 @@ describe('groupOf', () => {
   // Same values as `group_of` in the pipeline (pipeline/tests/test_contracts.py computes them
   // with hashlib): if one side changes its rule, the API stops finding the contracts.
   it('matches the pipeline', async () => {
-    expect(await groupOf('CO1.PCCNTR.7954915')).toBe('2f08');
-    expect(await groupOf('25-12-14382349-13325351')).toBe('2651');
+    expect(await groupOf('CO1.PCCNTR.7954915')).toBe('0bc2');
+    expect(await groupOf('25-12-14382349-13325351')).toBe('0994');
   });
 });
 
@@ -108,7 +113,7 @@ describe('GET /api/contracts/:id', () => {
     );
     // One group file per request, never the whole cut.
     expect(read.filter((k) => k.includes('/contratos/'))).toEqual([
-      'datos/2026-11/contratos/2f08.ndjson',
+      'datos/2026-11/contratos/0bc2.ndjson.gz',
     ]);
   });
 
@@ -196,6 +201,13 @@ describe('GET /api/contracts/:id', () => {
       expect(((await res.json()) as { sourceUrl: unknown }).sourceUrl).toBeNull();
     },
   );
+
+  it('answers 503 if the group file is not gzip', async () => {
+    const files = await published([]);
+    files[await contractKey(CUT, company.id)] = `${CORRUPT} ${JSON.stringify(company)}\n`;
+    const res = await app(files).app.request('/api/contracts/CO1.PCCNTR.7954915');
+    expect(res.status).toBe(503);
+  });
 
   it('answers 503 if the published line is not JSON', async () => {
     const files = await published([]);

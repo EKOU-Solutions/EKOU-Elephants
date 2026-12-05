@@ -1,7 +1,10 @@
 -- Gold: one row per contract that has a detail page (TASK-12).
 -- API contract: docs/design/pages/contract-detail/contract.md.
--- Same universe as the map (mapa_municipios + mapa_municipios_corte): contracts signed in the
--- window, located in one municipality with reliable confidence (rule S08).
+-- Same universe as the map (mapa_municipios + mapa_municipios_corte): contracts located in one
+-- municipality with reliable confidence (rule S08), but only of the last `anios_contratos` years
+-- before the cut year plus the cut year (1: the current and the previous year, 2025 and 2026 in
+-- 2026). The map keeps its whole window; older details are not published yet, to stay within
+-- the free plan of the data Worker (docs/design/pages/contract-detail/contract.md).
 -- A view: it only renames and filters silver, and the export reads it once per cut.
 {{ config(materialized='view') }}
 
@@ -70,7 +73,8 @@ from {{ ref('contratos') }} as c
 inner join {{ ref('stg_divipola') }} as d on d.cod_mpio = c.cod_mpio_ejecucion
 where c.confianza_ubicacion in ('alta', 'media_alta', 'media')
     and c.estado_ejecucion not in ('antes_de_firma', 'cancelado')
-    and c.anio_firma between {{ cut_year }} - {{ var('anios_ventana', 5) }} and {{ cut_year }}
+    and c.anio_firma between {{ cut_year }} - least({{ var('anios_contratos', 1) }}, {{ var('anios_ventana', 5) }})
+        and {{ cut_year }}
     -- Signing dates after the cut are typing errors in the source (up to 2099). Same rule as
     -- the map (S06, TASK-16): the effective date uses the proposed correction when there is one.
     and c.fecha_firma_efectiva <= last_day({{ fecha_corte() }})

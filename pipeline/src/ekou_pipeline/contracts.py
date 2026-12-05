@@ -2,19 +2,27 @@
 
 API contract: ``docs/design/pages/contract-detail/contract.md``.
 
-The data Worker holds at most 20,000 files, so the contracts (about 6.8 million) go in
-``GROUPS`` files instead of one file per contract::
+The data Worker holds at most 20,000 files on the free plan, so the contracts (about 2.2 million
+for the current and the previous year) go in ``GROUPS`` files instead of one file per contract::
 
-    <out_dir>/<group>.ndjson    one contract per line, as the API returns it (without ``cut``)
+    <out_dir>/<group>.ndjson.gz    one contract per line, as the API returns it (without ``cut``),
+                                   compressed with gzip
 
 The group comes from the contract id alone (``group_of``), so the API opens exactly one file per
-request. Every line starts with ``{"id":"<id>",``: the API finds its line by text search and
-parses only that line. ``src/modules/contracts/adapters/data-worker`` mirrors both rules.
+request. Every line starts with ``{"id":"<id>",``: the API decompresses the file, finds its line
+by text search and parses only that line. ``src/modules/contracts/adapters/data-worker`` mirrors
+these rules.
 
-``pack`` puts the groups in a few ``.tar.gz`` files for the Release, which takes loose files
-only. The monthly cut unpacks them into ``datos/<cut>/contratos/`` of the data Worker.
+Gzip makes the upload of each cut about six times smaller and costs the API about a millisecond
+of CPU per request. ``GROUPS`` leaves room for two cuts in the data Worker: while a new cut is
+published, a request that read the previous ``latest.json`` still finds its files.
+
+``pack`` puts the groups in a few ``.tar`` files for the Release, which takes loose files only.
+They are not compressed again: the groups already are. The monthly cut unpacks them into
+``datos/<cut>/contratos/`` of the data Worker.
 """
 
+import gzip
 import hashlib
 import json
 import tarfile
@@ -32,8 +40,9 @@ from ekou_pipeline.publish import check_corte
 
 log = structlog.get_logger(__name__)
 
-GROUPS = 16_384
-"""Files per cut. Under the 20,000 files of a Worker version, with room for the other files."""
+GROUPS = 4_096
+"""Files per cut. Two cuts plus the other files of the data Worker (about 3,500) use about 11,700 of
+the 20,000 files of a Worker version, which leaves room for the contract lists (TASK-11)."""
 
 PACKAGES = 4
 """Release files. Each stays far below the 2 GiB limit of a Release asset."""
@@ -168,7 +177,7 @@ def export_contracts(conn: duckdb.DuckDBPyConnection, *, corte: str, out_dir: Pa
 
     # Only our own files: `out_dir` may be a folder that holds other things.
     out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.glob("*.ndjson"):
+    for old in [*out_dir.glob("*.ndjson"), *out_dir.glob("*.ndjson.gz")]:
         old.unlink()
     contracts = files = size = 0
     for grp, rows in groupby(_rows(conn), key=lambda item: item[0]):
@@ -176,8 +185,9 @@ def export_contracts(conn: duckdb.DuckDBPyConnection, *, corte: str, out_dir: Pa
             json.dumps(contract_detail(row), ensure_ascii=False, separators=(",", ":"))
             for _, row in rows
         ]
-        data = ("\n".join(lines) + "\n").encode()
-        (out_dir / f"{grp:04x}.ndjson").write_bytes(data)
+        # mtime=0: the same contracts always give the same bytes.
+        data = gzip.compress(("\n".join(lines) + "\n").encode(), compresslevel=9, mtime=0)
+        (out_dir / f"{grp:04x}.ndjson.gz").write_bytes(data)
         contracts += len(lines)
         files += 1
         size += len(data)
@@ -187,15 +197,15 @@ def export_contracts(conn: duckdb.DuckDBPyConnection, *, corte: str, out_dir: Pa
 
 
 def pack(groups_dir: Path, out_dir: Path) -> list[Path]:
-    """Packs the group files in ``PACKAGES`` archives, ``contratos-<n>.tar.gz``, by file name."""
+    """Packs the group files in ``PACKAGES`` archives, ``contratos-<n>.tar``, by file name."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    files = sorted(groups_dir.glob("*.ndjson"))
+    files = sorted(groups_dir.glob("*.ndjson.gz"))
     written: list[Path] = []
     for n in range(PACKAGES):
-        path = out_dir / f"contratos-{n}.tar.gz"
-        with tarfile.open(path, "w:gz", compresslevel=6) as tar:
+        path = out_dir / f"contratos-{n}.tar"
+        with tarfile.open(path, "w") as tar:
             for file in files:
-                if int(file.stem, 16) * PACKAGES // GROUPS == n:
+                if int(file.name.split(".")[0], 16) * PACKAGES // GROUPS == n:
                     tar.add(file, arcname=file.name)
         written.append(path)
     log.info("contracts.pack", archivos=[p.name for p in written])

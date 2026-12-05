@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 import json
 import tarfile
@@ -57,7 +58,7 @@ _ROW = {
 
 def test_group_is_the_scaled_sha256_prefix() -> None:
     prefix = int(hashlib.sha256(COMPANY.encode()).hexdigest()[:4], 16)
-    assert group_of(COMPANY) == f"{prefix >> 2:04x}"
+    assert group_of(COMPANY) == f"{prefix >> 4:04x}"  # 65,536 prefixes in 4,096 groups
     assert all(int(group_of(f"CO1.PCCNTR.{n}"), 16) < GROUPS for n in range(500))
 
 
@@ -123,7 +124,8 @@ def test_export_writes_each_contract_in_its_group(tmp_path: Path) -> None:
     _warehouse(database)
     out = tmp_path / "contratos"
     out.mkdir()
-    (out / "ffff.ndjson").write_text("old")  # a previous export is replaced
+    (out / "0fff.ndjson.gz").write_text("old")  # a previous export is replaced
+    (out / "0ffe.ndjson").write_text("old")  # also one from before the groups were compressed
     (out / "corte.json").write_text("{}")  # and nothing else in the folder is touched
 
     with duckdb.connect(str(database), read_only=True) as conn:
@@ -131,9 +133,9 @@ def test_export_writes_each_contract_in_its_group(tmp_path: Path) -> None:
 
     assert (report.contracts, report.files) == (2, 2)
     assert sorted(p.name for p in out.iterdir()) == sorted(
-        ["corte.json", *(f"{group_of(i)}.ndjson" for i in (COMPANY, PERSON))]
+        ["corte.json", *(f"{group_of(i)}.ndjson.gz" for i in (COMPANY, PERSON))]
     )
-    line = (out / f"{group_of(PERSON)}.ndjson").read_text("utf-8")
+    line = gzip.decompress((out / f"{group_of(PERSON)}.ndjson.gz").read_bytes()).decode()
     assert line.startswith(f'{{"id":"{PERSON}",') and line.endswith("\n")
     assert json.loads(line)["supplier"] == {"kind": "natural_person"}
     assert "cut" not in json.loads(line)
@@ -153,18 +155,23 @@ def test_export_refuses_another_cut(tmp_path: Path) -> None:
 def test_pack_puts_every_group_in_one_archive(tmp_path: Path) -> None:
     groups = tmp_path / "grupos"
     groups.mkdir()
-    names = ["0000.ndjson", "0fff.ndjson", "1000.ndjson", "3fff.ndjson"]
+    names = ["0000.ndjson.gz", "03ff.ndjson.gz", "0400.ndjson.gz", "0fff.ndjson.gz"]
     for name in names:
-        (groups / name).write_text("{}\n", "utf-8")
+        (groups / name).write_bytes(gzip.compress(b"{}\n"))
 
     packages = pack(groups, tmp_path / "publicacion")
 
-    assert [p.name for p in packages] == [f"contratos-{n}.tar.gz" for n in range(PACKAGES)]
+    assert [p.name for p in packages] == [f"contratos-{n}.tar" for n in range(PACKAGES)]
     packed = []
     for package in packages:
         with tarfile.open(package) as tar:
             packed.append(tar.getnames())
-    assert packed == [["0000.ndjson", "0fff.ndjson"], ["1000.ndjson"], [], ["3fff.ndjson"]]
+    assert packed == [
+        ["0000.ndjson.gz", "03ff.ndjson.gz"],
+        ["0400.ndjson.gz"],
+        [],
+        ["0fff.ndjson.gz"],
+    ]
 
 
 def test_cli_exports_and_packs(
@@ -175,5 +182,5 @@ def test_cli_exports_and_packs(
     assert main(["export-contracts", "--corte", "2026-11", "--pack"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert json.loads(out[0])["contracts"] == 2
-    assert len(list((tmp_path / "contratos/2026-11").glob("*.ndjson"))) == 2
-    assert (tmp_path / "publicacion/2026-11/contratos-0.tar.gz").exists()
+    assert len(list((tmp_path / "contratos/2026-11").glob("*.ndjson.gz"))) == 2
+    assert (tmp_path / "publicacion/2026-11/contratos-0.tar").exists()

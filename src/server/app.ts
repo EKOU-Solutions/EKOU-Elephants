@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
+import type { ObjectStore } from '../modules/contracts/adapters/data-worker/contracts.data-worker';
 import { ContractDataUnavailable, ContractNotFound } from '../modules/contracts/domain/contract';
-import type { AlmacenObjetos } from '../modules/mapa/adapters/worker-datos/mapa.worker-datos';
 import { CorteNoDisponible, MunicipioNoEncontrado } from '../modules/mapa/domain/mapa';
 import { AnioInvalido, DepartamentoNoEncontrado } from '../modules/mapa/domain/resumen-municipal';
 import { TerritorioNoEncontrado } from '../modules/mapa/domain/resumen-territorial';
@@ -10,10 +10,10 @@ import { componerMapa } from './composition/mapa';
 import type { Queryable } from './db';
 
 /** Without a bucket every map read finds nothing, so the API answers 503 corte_no_disponible. */
-const sinDatos: AlmacenObjetos = { get: async () => null };
+const sinDatos: ObjectStore = { get: async () => null };
 
 /** Builds the HTTP app from injected dependencies, so tests can swap the database and the bucket. */
-export function crearApp(db: Queryable, datos: AlmacenObjetos = sinDatos) {
+export function crearApp(db: Queryable, datos: ObjectStore = sinDatos) {
   const app = new Hono();
 
   app.use(secureHeaders());
