@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ContractReader } from '../../application/ports/contract-reader';
 import { ContractDataUnavailable, type ContractRecord } from '../../domain/contract';
+import type { ContractListItem } from '../../domain/contract-list';
 
 /** Read files by key, so tests can use an in-memory fake instead of the data Worker. */
 export interface ObjectStore {
@@ -91,6 +92,46 @@ const contractSchema: z.ZodType<ContractRecord> = z
   })
   .strict();
 
+/**
+ * Lists by municipality (TASK-11, `ekou-pipeline export-contracts`,
+ * pipeline/src/ekou_pipeline/contract_lists.py). Also mirrors the pipeline:
+ *
+ * - `datos/<cut>/listas-contratos/<municipality>/<year>-<chunk>.ndjson.gz`, LIST_CHUNK contracts
+ *   per file, highest value first. A municipality without contracts that year has no file.
+ * - Every file starts with `{"total":<contracts of the list>}`, then one contract per line.
+ */
+const LIST_CHUNK = 2_000;
+
+export function listKey(cut: string, municipality: string, year: number, chunk: number): string {
+  return `datos/${cut}/listas-contratos/${municipality}/${year}-${chunk}.ndjson.gz`;
+}
+
+const listItemSchema: z.ZodType<ContractListItem> = z
+  .object({
+    id: z.string().min(1),
+    source: z.enum(['secop_i', 'secop_ii']),
+    description: z.string().min(1).nullable(),
+    buyer: z.string().min(1),
+    signed: z.iso.date(),
+    currentCents: cents,
+  })
+  .strict();
+
+const listHeaderSchema = z.object({ total: z.number().int().positive() }).strict();
+
+function parseLine<T>(line: string | undefined, schema: z.ZodType<T>, key: string): T {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(line ?? '');
+  } catch {
+    throw new ContractDataUnavailable(`${key} has a line that is not JSON`);
+  }
+  const result = schema.safeParse(raw);
+  // The key only: the content of the line never goes to the logs.
+  if (!result.success) throw new ContractDataUnavailable(`${key} fails the contract`);
+  return result.data;
+}
+
 /** The text of a gzip group file. Native code in the Worker: about a millisecond per group. */
 async function gunzip(bytes: ArrayBuffer, key: string): Promise<string> {
   try {
@@ -115,7 +156,34 @@ function lineOf(text: string, id: string): string | null {
 }
 
 export function contractsFromData(store: ObjectStore): ContractReader {
+  async function readList(key: string): Promise<string[] | null> {
+    const file = await store.get(key);
+    if (!file) return null;
+    return (await gunzip(await file.arrayBuffer(), key)).trimEnd().split('\n');
+  }
+
   return {
+    async listOf(cut, municipality, year, offset, limit) {
+      const chunk = Math.floor(offset / LIST_CHUNK);
+      const key = listKey(cut, municipality, year, chunk);
+      const lines = await readList(key);
+      if (!lines) {
+        // Past the last file: the size of the list comes from the first one.
+        if (chunk === 0) return null;
+        const firstKey = listKey(cut, municipality, year, 0);
+        const first = await readList(firstKey);
+        if (!first) return null;
+        return { total: parseLine(first[0], listHeaderSchema, firstKey).total, items: [] };
+      }
+      const { total } = parseLine(lines[0], listHeaderSchema, key);
+      // Only the lines of the page are parsed, never the whole file.
+      const start = 1 + (offset % LIST_CHUNK);
+      const items = lines
+        .slice(start, start + limit)
+        .map((line) => parseLine(line, listItemSchema, key));
+      return { total, items };
+    },
+
     async byId(cut, id) {
       const key = await contractKey(cut, id);
       const file = await store.get(key);

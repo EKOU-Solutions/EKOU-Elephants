@@ -13,6 +13,7 @@ describe('getContractDetail', () => {
           asked.push(`${cut}/${id}`);
           return contract;
         },
+        listOf: async () => null,
       },
       async () => '2026-11',
     );
@@ -21,7 +22,10 @@ describe('getContractDetail', () => {
   });
 
   it('throws ContractNotFound when the cut does not have it', async () => {
-    const get = getContractDetail({ byId: async () => null }, async () => '2026-11');
+    const get = getContractDetail(
+      { byId: async () => null, listOf: async () => null },
+      async () => '2026-11',
+    );
     await expect(get('CO1.PCCNTR.1')).rejects.toBeInstanceOf(ContractNotFound);
   });
 });
