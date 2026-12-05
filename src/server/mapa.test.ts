@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type AlmacenObjetos,
   almacenDesdeWorker,
   claves,
 } from '../modules/mapa/adapters/worker-datos/mapa.worker-datos';
@@ -143,11 +142,11 @@ const sinBaseDeDatos: Queryable = {
 
 function app(objetos: Record<string, string> = publicado()) {
   const leidas: string[] = [];
-  const almacen: AlmacenObjetos = {
+  const almacen: Parameters<typeof crearApp>[1] = {
     async get(clave) {
       leidas.push(clave);
       const texto = objetos[clave];
-      return texto === undefined ? null : { text: async () => texto };
+      return texto === undefined ? null : new Response(texto);
     },
   };
   return { app: crearApp(sinBaseDeDatos, almacen), leidas };

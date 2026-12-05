@@ -1,8 +1,11 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  carpetaParaSubir,
+  descargarContratos,
   configWorkerPr,
   copiarDatos,
   descargar,
@@ -131,6 +134,60 @@ describe('subirPreview', () => {
       workers_dev: false,
       preview_urls: false,
     });
+  });
+});
+
+describe('descargarContratos', () => {
+  it('un Release sin paquetes de contratos avisa y no baja nada', () => {
+    const run = vi.fn();
+    expect(descargarContratos('2026-11', carpetaTemporal(), run, () => ['corte.json'])).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('baja los paquetes y los desempaqueta en contratos/', () => {
+    const destino = carpetaTemporal();
+    const run = vi.fn((comando, args, opciones) => {
+      if (comando === 'gh') {
+        const dir = args[args.indexOf('--dir') + 1];
+        writeFileSync(join(dir, 'contratos-0.tar'), 'tar');
+      } else {
+        // contratos-0.tar trae también el índice del corte (pipeline: `pack`).
+        writeFileSync(join(opciones.cwd, '0bc2.ndjson.gz'), 'gz');
+        writeFileSync(join(opciones.cwd, 'indice.json'), '{}');
+      }
+    });
+    const listar = () => ['corte.json', 'contratos-0.tar'];
+    expect(descargarContratos('2026-12', destino, run, listar)).toBe(true);
+    expect(run.mock.calls.map(([c, a]) => [c, ...a].join(' '))).toEqual([
+      `gh release download corte-2026-12 --dir ${join(destino, 'contratos')} --pattern contratos-*.tar --clobber`,
+      'tar -xf contratos-0.tar',
+    ]);
+    expect(existsSync(join(destino, 'contratos/0bc2.ndjson.gz'))).toBe(true);
+    expect(existsSync(join(destino, 'contratos/indice.json'))).toBe(true);
+    expect(existsSync(join(destino, 'contratos/contratos-0.tar'))).toBe(false);
+  });
+});
+
+describe('carpetaParaSubir', () => {
+  it('sin grupos de contratos sube la carpeta tal cual', () => {
+    const carpeta = carpetaTemporal();
+    mkdirSync(join(carpeta, 'datos/2026-11'), { recursive: true });
+    expect(carpetaParaSubir(carpeta, carpetaTemporal())).toBe(carpeta);
+  });
+
+  it('sube los grupos de contratos en gzip, como los pide la API', () => {
+    const carpeta = carpetaTemporal();
+    mkdirSync(join(carpeta, 'datos/2026-11/contratos'), { recursive: true });
+    writeFileSync(join(carpeta, 'datos/latest.json'), '{}');
+    writeFileSync(join(carpeta, 'datos/2026-11/contratos/0bc2.ndjson'), '{"id":"x"}\n');
+    const copia = carpetaParaSubir(carpeta, carpetaTemporal());
+    expect(copia).not.toBe(carpeta);
+    expect(existsSync(join(copia, 'datos/latest.json'))).toBe(true);
+    expect(existsSync(join(copia, 'datos/2026-11/contratos/0bc2.ndjson'))).toBe(false);
+    const gz = readFileSync(join(copia, 'datos/2026-11/contratos/0bc2.ndjson.gz'));
+    expect(gunzipSync(gz).toString()).toBe('{"id":"x"}\n');
+    // datos-locales/ no cambia.
+    expect(existsSync(join(carpeta, 'datos/2026-11/contratos/0bc2.ndjson'))).toBe(true);
   });
 });
 
