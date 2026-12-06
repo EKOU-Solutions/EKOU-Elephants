@@ -2,17 +2,21 @@ import { type ReactNode, type Ref, useRef, useState } from 'react';
 import { Alert } from '../../../../components/ui/Alert/Alert';
 import { Button } from '../../../../components/ui/Button/Button';
 import { Icon } from '../../../../components/ui/Icon/Icon';
-import { LegendKey } from '../../../../components/ui/LegendKey/LegendKey';
+import { KeyFigure } from '../../../../components/ui/KeyFigure/KeyFigure';
 import { SignalItem, type SignalLevel } from '../../../../components/ui/SignalItem/SignalItem';
-import type { ContractDetail } from '../../domain/contract';
+import type { ContractDetail, ContractSource } from '../../domain/contract';
 import { ContractTerm } from '../ContractTerm/ContractTerm';
 import {
   cutLabel,
+  dataReach,
   headline,
   methodText,
+  notFoundTitle,
   paymentText,
   SOURCE_NAME,
+  SOURCE_SEARCH_URL,
   valueText,
+  windowYears,
 } from '../contractText';
 import styles from './ContractDetailPage.module.css';
 
@@ -20,10 +24,32 @@ export type ContractDetailState =
   | { status: 'loading' }
   /** La ficha. `cutDate`: fecha ISO del corte («datos al…»); sin ella, la página dice solo el mes del corte. */
   | { status: 'ready'; contract: ContractDetail; cutDate?: string }
-  /** 404 o id con forma inválida. `origin`: llegó por un enlace (`link`) o venía de otra página de Elephants (`app`). */
-  | { status: 'not_found'; origin: 'link' | 'app' }
+  /**
+   * 404 o id con forma inválida. `origin`: llegó por un enlace (`link`) o venía de otra página de
+   * Elephants (`app`). `why`: por qué parece que falta, según la API; sin él, el mensaje genérico.
+   */
+  | { status: 'not_found'; origin: 'link' | 'app'; why?: NotFoundWhy }
   /** 503 o falla de red: se ofrece «Reintentar». */
   | { status: 'unavailable' };
+
+/**
+ * Por qué parece que falta un contrato (API: `reason`). Son estimaciones por el número del
+ * contrato: la página las dice como probables, nunca como seguras.
+ */
+export type NotFoundWhy =
+  /** Parece anterior a la ventana (`windowFrom`–`windowTo`): se ofrece buscarlo en SECOP. */
+  | {
+      reason: 'before_window';
+      id: string;
+      source: ContractSource;
+      windowFrom: number;
+      windowTo: number;
+    }
+  /**
+   * Parece más reciente que el corte: también se ofrece buscarlo en SECOP. `cutDate`: fecha ISO
+   * del corte; sin ella, solo el mes.
+   */
+  | { reason: 'after_cut'; id: string; source: ContractSource; cut: string; cutDate?: string };
 
 /** En qué terminó compartir: lo hizo el menú del sistema (o la persona lo cerró), se copió el enlace, o falló. */
 export type ShareOutcome = 'done' | 'copied' | 'failed';
@@ -97,6 +123,20 @@ export function ContractDetailPage({
     setNotice(await result);
   };
 
+  const toast = (
+    <Alert
+      variant="toast"
+      tone={notice?.tone ?? 'success'}
+      title={notice?.title ?? ''}
+      message={notice?.message}
+      onDismiss={(how) => {
+        setNotice(undefined);
+        // «Cerrar» disappears with the notice: focus goes back to what the person had touched.
+        if (how === 'close') trigger.current?.focus();
+      }}
+    />
+  );
+
   if (state.status === 'loading') {
     return (
       <main className={styles.page} aria-busy="true">
@@ -129,25 +169,34 @@ export function ContractDetailPage({
     );
   }
   if (state.status === 'not_found') {
+    // With a reason, searching SECOP is what the person can still do: it is the primary action
+    // and the way out becomes secondary.
+    const exit = state.why ? 'secondary' : 'primary';
     return (
       <main className={styles.page}>
-        <Title titleRef={titleRef}>No encontramos ese contrato</Title>
+        <Title titleRef={titleRef}>{notFoundTitle(state.why?.reason)}</Title>
         <div className={styles.recover}>
-          <p className={styles.text}>
-            Puede que el enlace esté incompleto, o que el contrato no esté entre los que tenemos:
-            los firmados desde 2021 y ubicados en un municipio.
-          </p>
+          <NotFoundText
+            why={state.why}
+            onCopy={(from, id) =>
+              announce(
+                from,
+                onCopy(id).then((copied) => (copied ? COPIED : NOT_COPIED)),
+              )
+            }
+          />
           {state.origin === 'app' && onBack ? (
             <Button
-              variant="primary"
+              variant={exit}
               label="Volver"
               icon={<Icon name="arrow-left" />}
               onClick={onBack}
             />
           ) : (
-            <Button variant="primary" label="Ir al mapa" href={MAP_PATH} />
+            <Button variant={exit} label="Ir al mapa" href={MAP_PATH} />
           )}
         </div>
+        {toast}
       </main>
     );
   }
@@ -159,6 +208,19 @@ export function ContractDetailPage({
   const value = valueText(amounts);
   const method = contract.procurementMethod ? methodText(contract.procurementMethod) : undefined;
   const signals = previewSignals?.length ? previewSignals : undefined;
+
+  // On a phone the actions are only at the end, about two screens below: a short link to the
+  // record sits by the source of the value. From 900 px the top actions are visible instead.
+  const sourceLine = (
+    <>
+      Según {source} · <span className={styles.nowrap}>{dataDate}</span>
+      {contract.sourceUrl ? (
+        <span className={styles.sourceLink}>
+          <Button variant="text" label={`Ver en ${source}`} href={contract.sourceUrl} external />
+        </span>
+      ) : null}
+    </>
+  );
 
   const actions = (at: 'top' | 'end') => (
     <>
@@ -238,26 +300,28 @@ export function ContractDetailPage({
       ) : null}
 
       <Step id="contract-value" question="¿Cuánto vale?" main>
-        {value.figure ? <p className={styles.figure}>{value.figure}</p> : null}
-        {value.noData ? (
-          <p className={`${styles.figure} ${styles.noData}`}>
-            <LegendKey kind="unknown" className={styles.noDataKey} />
-            Sin datos
-          </p>
-        ) : null}
-        <p className={styles.text}>{value.sentence}</p>
-        {value.unreliable ? (
-          <Alert
-            variant="inline"
-            tone="warning"
-            title="Esta cifra puede tener un error de registro en SECOP"
-            message="Revisa el contrato en la fuente antes de citarla."
+        {value.figure || value.noData ? (
+          <KeyFigure
+            amountCents={amounts.currentCents}
+            topRule={false}
+            context={value.sentence}
+            source={sourceLine}
           />
-        ) : null}
+        ) : (
+          <>
+            <p className={styles.text}>{value.sentence}</p>
+            {value.unreliable ? (
+              <Alert
+                variant="inline"
+                tone="warning"
+                title="Esta cifra puede tener un error de registro en SECOP"
+                message="Revisa el contrato en la fuente antes de citarla."
+              />
+            ) : null}
+            <p className={styles.small}>{sourceLine}</p>
+          </>
+        )}
         <p className={styles.small}>{paymentText(contract.source, amounts.paidCents)}</p>
-        <p className={styles.small}>
-          Según {source} · {dataDate}
-        </p>
       </Step>
 
       {signals ? (
@@ -343,18 +407,66 @@ export function ContractDetailPage({
         <div className={styles.endActions}>{actions('end')}</div>
       </footer>
 
-      <Alert
-        variant="toast"
-        tone={notice?.tone ?? 'success'}
-        title={notice?.title ?? ''}
-        message={notice?.message}
-        onDismiss={(how) => {
-          setNotice(undefined);
-          // «Cerrar» disappears with the notice: focus goes back to what the person had touched.
-          if (how === 'close') trigger.current?.focus();
-        }}
-      />
+      {toast}
     </main>
+  );
+}
+
+/** Why the contract seems to be missing, said as likely: the reasons are estimates from its number. */
+function NotFoundText({
+  why,
+  onCopy,
+}: {
+  why?: NotFoundWhy;
+  onCopy: (from: HTMLElement, id: string) => void;
+}) {
+  if (!why) {
+    return (
+      <p className={styles.text}>
+        Puede que el enlace esté incompleto, o que el contrato no esté entre los que tenemos: los
+        firmados en los últimos seis años y ubicados en un municipio.
+      </p>
+    );
+  }
+  const source = SOURCE_NAME[why.source];
+  const reach = why.reason === 'after_cut' ? dataReach(why.cut, why.cutDate) : null;
+  return (
+    <>
+      {why.reason === 'before_window' ? (
+        <p className={styles.text}>
+          Parece un contrato anterior a {why.windowFrom}. Mostramos los contratos de{' '}
+          {windowYears(why.windowFrom, why.windowTo)}.
+        </p>
+      ) : (
+        reach && (
+          <p className={styles.text}>
+            Nuestros datos se actualizan cada mes y {reach.verb}{' '}
+            <span className={styles.nowrap}>{reach.when}</span>.
+          </p>
+        )
+      )}
+      {/* SECOP's search does not take the number in its address: it is copied and pasted there. */}
+      <div className={styles.text}>
+        <p>Número en SECOP:</p>
+        {/* The number on its own line, never split; «Copiar» goes under it if it does not fit. */}
+        <p className={styles.idWrap}>
+          <span className={styles.nowrap}>{why.id}</span>
+          <Button
+            variant="text"
+            label="Copiar"
+            aria-label="Copiar el número en SECOP"
+            onClick={(event) => onCopy(event.currentTarget, why.id)}
+          />
+        </p>
+      </div>
+      <p className={styles.small}>Cópialo y pégalo en la búsqueda de {source}.</p>
+      <Button
+        variant="primary"
+        label={`Buscarlo en ${source}`}
+        href={SOURCE_SEARCH_URL[why.source]}
+        external
+      />
+    </>
   );
 }
 

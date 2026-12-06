@@ -15,6 +15,7 @@ const item = {
 function reader(total: number | null, asked: string[] = []): ContractReader {
   return {
     byId: async () => null,
+    index: async () => null,
     listOf: async (cut, municipality, year, offset, limit) => {
       asked.push(`${cut}/${municipality}/${year}/${offset}/${limit}`);
       return total === null ? null : { total, items: offset < total ? [item] : [] };

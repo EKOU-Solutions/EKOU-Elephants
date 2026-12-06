@@ -1,5 +1,5 @@
 import type { ContractDetail } from '../../domain/contract';
-import { STATUS_TEXT, shortDate, termSegments } from '../contractText';
+import { dayCount, STATUS_TEXT, shortDate, singleTerm, termSegments } from '../contractText';
 import styles from './ContractTerm.module.css';
 
 type Props = {
@@ -9,9 +9,36 @@ type Props = {
   status: ContractDetail['status'];
 };
 
-/** Cuánto dura un contrato: sus fechas o, si al plazo se le agregaron días, el plazo inicial y lo agregado después. */
+/**
+ * Cuánto dura un contrato: un tramo del inicio al fin o, si al plazo se le agregaron días, el plazo
+ * inicial y lo agregado después. Si no se puede dibujar, solo las fechas.
+ */
 export function ContractTerm({ dates, status }: Props) {
   const segments = termSegments(dates);
+  const single = segments ? null : singleTerm(dates);
+  if (single) {
+    return (
+      <div className={styles.term}>
+        {/* Decorative: the days and dates are written below. Same language as the two spans. */}
+        <div className={styles.bar} aria-hidden="true">
+          <span className={styles.initial} style={{ flexGrow: 1 }} />
+        </div>
+        <ul className={styles.segments}>
+          <li style={{ flexGrow: 1 }}>
+            <span className={`${styles.span} ${styles.initial}`} aria-hidden="true" />
+            <span className={`${styles.key} ${styles.initial}`} aria-hidden="true" />
+            <strong>Plazo · {dayCount(single.days)}</strong>
+            <span className={styles.range}>
+              {shortDate(single.start)} a {shortDate(single.end)}
+            </span>
+          </li>
+        </ul>
+        <p className={styles.status}>
+          Se firmó el {shortDate(dates.signed)}. {STATUS_TEXT[status]}
+        </p>
+      </div>
+    );
+  }
   if (!segments) {
     const known = [
       { label: 'Firma', date: dates.signed },
@@ -49,7 +76,7 @@ export function ContractTerm({ dates, status }: Props) {
         <li style={{ flexGrow: initial.days }}>
           <span className={`${styles.span} ${styles.initial}`} aria-hidden="true" />
           <span className={`${styles.key} ${styles.initial}`} aria-hidden="true" />
-          <strong>Plazo inicial · {initial.days} días</strong>
+          <strong>Plazo inicial · {dayCount(initial.days)}</strong>
           <span className={styles.range}>
             {shortDate(initial.start)} a {shortDate(initial.end)}
           </span>
@@ -57,7 +84,7 @@ export function ContractTerm({ dates, status }: Props) {
         <li style={{ flexGrow: added.days }}>
           <span className={`${styles.span} ${styles.added}`} aria-hidden="true" />
           <span className={`${styles.key} ${styles.added}`} aria-hidden="true" />
-          <strong>Agregado después · {added.days} días</strong>
+          <strong>Agregado después · {dayCount(added.days)}</strong>
           <span className={styles.range}>hasta el {shortDate(added.end)}</span>
         </li>
       </ul>

@@ -84,6 +84,26 @@ describe('contractResponse', () => {
     expect(answer.description).toContain('(SECOP II, datos de nov 2026)');
   });
 
+  it('serves «todavía no lo tenemos» as a 404 with its own title, kept a short while', async () => {
+    const { api } = fakeApi({
+      [CONTRACT]: {
+        status: 404,
+        body: { error: 'contract_not_found', reason: 'after_cut', cut: CUT.corte },
+      },
+      '/api/mapa/corte': { status: 200, body: CUT },
+    });
+    const state = await contractState(pastoContract.id, api, ORIGIN);
+    expect(state).toMatchObject({
+      status: 'not_found',
+      why: { reason: 'after_cut', cut: CUT.corte, cutDate: '2026-11-07' },
+    });
+    expect(contractResponse(state)).toEqual({
+      status: 404,
+      cacheControl: 'public, max-age=300',
+      title: 'Puede que este contrato sea más nuevo que nuestros datos · EKOU Elephants',
+    });
+  });
+
   it('keeps «no existe» for a short while and never «no disponible»; neither is described', () => {
     const missing = contractResponse({ status: 'not_found', origin: 'link' });
     expect(missing).toMatchObject({ status: 404, cacheControl: 'public, max-age=300' });

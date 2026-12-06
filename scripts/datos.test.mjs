@@ -150,7 +150,11 @@ describe('descargarContratos', () => {
       if (comando === 'gh') {
         const dir = args[args.indexOf('--dir') + 1];
         writeFileSync(join(dir, 'contratos-0.tar'), 'tar');
-      } else writeFileSync(join(opciones.cwd, '0bc2.ndjson.gz'), 'gz');
+      } else {
+        // contratos-0.tar trae también el índice del corte (pipeline: `pack`).
+        writeFileSync(join(opciones.cwd, '0bc2.ndjson.gz'), 'gz');
+        writeFileSync(join(opciones.cwd, 'indice.json'), '{}');
+      }
     });
     const listar = () => ['corte.json', 'contratos-0.tar'];
     expect(descargarContratos('2026-12', destino, run, listar)).toBe(true);
@@ -159,6 +163,7 @@ describe('descargarContratos', () => {
       'tar -xf contratos-0.tar',
     ]);
     expect(existsSync(join(destino, 'contratos/0bc2.ndjson.gz'))).toBe(true);
+    expect(existsSync(join(destino, 'contratos/indice.json'))).toBe(true);
     expect(existsSync(join(destino, 'contratos/contratos-0.tar'))).toBe(false);
   });
 });

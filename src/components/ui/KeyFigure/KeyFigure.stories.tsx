@@ -95,3 +95,83 @@ export const CountNoData: Story = {
     },
   },
 };
+const amountArgs = {
+  label: undefined,
+  part: undefined,
+  total: undefined,
+  source: 'Según SECOP II · datos al 7 nov 2026',
+};
+export const Amount: Story = {
+  name: 'Monto en pesos',
+  args: {
+    ...amountArgs,
+    amountCents: 6781538313,
+    context: 'Se firmó por $ 56.095.566: subió $ 11,7 millones (20,9 %). Hoy vale $ 67.815.383.',
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'v1.14.0: el valor de un contrato, en centavos como lo entrega la API. Desde un millón la cifra va corta, con un decimal («$ 67,8 millones»); la frase lleva el valor exacto. Contrato real de Pasto, corte 2026-11.',
+      },
+    },
+  },
+};
+export const AmountUnderAMillion: Story = {
+  name: 'Monto por debajo de un millón',
+  args: {
+    ...amountArgs,
+    amountCents: 85000000,
+    context: '$ 850.000. No ha cambiado desde la firma.',
+    source: 'Según SECOP I · datos al 7 nov 2026 · variante de muestra',
+  },
+  parameters: {
+    docs: { description: { story: 'Por debajo de un millón la cifra es el valor exacto.' } },
+  },
+};
+export const AmountBillions: Story = {
+  name: 'Caso extremo: monto en billones',
+  args: {
+    ...amountArgs,
+    amountCents: 880000000000000,
+    context: '$ 8.800.000.000.000. No ha cambiado desde la firma.',
+    source: 'Según SECOP II · datos al 7 nov 2026 · variante de muestra',
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'La cifra más larga: «$ 8,8 billones». A 320 px parte la línea entre palabras, nunca dentro del número.',
+      },
+    },
+  },
+};
+export const AmountNoData: Story = {
+  name: 'Monto sin datos',
+  args: {
+    ...amountArgs,
+    amountCents: null,
+    context: 'SECOP no trae un valor que podamos mostrar.',
+    source: 'Según SECOP II · datos al 7 nov 2026 · variante de muestra',
+  },
+  parameters: {
+    docs: { description: { story: '`null` es «Sin datos» con la trama gris, nunca $ 0.' } },
+  },
+};
+export const AmountWithoutRule: Story = {
+  name: 'Monto bajo un título de sección (sin línea)',
+  args: {
+    ...amountArgs,
+    amountCents: 6781538313,
+    topRule: false,
+    context: 'Se firmó por $ 56.095.566: subió $ 11,7 millones (20,9 %). Hoy vale $ 67.815.383.',
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`topRule={false}` quita la línea fuerte de arriba cuando la cifra va bajo un título que ya la trae, como «¿Cuánto vale?» en el detalle de contrato.',
+      },
+    },
+  },
+};

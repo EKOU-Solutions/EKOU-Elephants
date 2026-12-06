@@ -51,6 +51,53 @@ describe('ContractDetailPage states', () => {
     expect(html).not.toContain('Ir al mapa');
   });
 
+  it('not found, older than the window: says it as likely, with the year and a SECOP search', () => {
+    const html = page({
+      status: 'not_found',
+      origin: 'link',
+      why: {
+        reason: 'before_window',
+        id: '20-12-11223344-13325351',
+        source: 'secop_i',
+        windowFrom: 2022,
+        windowTo: 2027,
+      },
+    });
+    expect(h1(html)).toEqual(['No encontramos ese contrato']);
+    expect(text(html)).toContain(
+      'Parece un contrato anterior a 2022. Mostramos los contratos de los últimos seis años.',
+    );
+    expect(text(html)).toContain('Número en SECOP: 20-12-11223344-13325351');
+    expect(html).toMatch(
+      /<a [^>]*href="https:\/\/www\.contratos\.gov\.co\/consultas\/inicioConsulta\.do"[^>]*target="_blank"[^>]*>.*Buscarlo en SECOP I/,
+    );
+    expect(html).toContain('Ir al mapa');
+    expect(text(html)).toContain('Cópialo y pégalo en la búsqueda de SECOP I.');
+  });
+
+  it('not found, newer than the cut: «Todavía», hedged, with the date of the data', () => {
+    const html = page({
+      status: 'not_found',
+      origin: 'link',
+      why: {
+        reason: 'after_cut',
+        id: '27-12-11223344-1',
+        source: 'secop_i',
+        cut: '2026-12',
+        cutDate: '2026-12-07',
+      },
+    });
+    expect(h1(html)).toEqual(['Puede que este contrato sea más nuevo que nuestros datos']);
+    expect(text(html)).toMatch(
+      /Nuestros datos se actualizan cada mes y van hasta el 7 dic 2026 ?\./,
+    );
+    expect(text(html)).toContain('Número en SECOP: 27-12-11223344-1');
+    expect(html).toMatch(
+      /<a [^>]*class="[^"]*primary[^"]*"[^>]*href="https:\/\/www\.contratos\.gov\.co/,
+    );
+    expect(html).toMatch(/aria-label="Copiar el número en SECOP"/);
+  });
+
   it('unavailable: a way to retry and a way out', () => {
     const html = text(page({ status: 'unavailable' }));
     expect(html).toContain('No pudimos cargar este contrato');
@@ -113,6 +160,19 @@ describe('ContractDetailPage contract', () => {
     expect(html).toContain('SECOP registra $ 2.185.208.667.');
     expect(html).toContain('Esta cifra puede tener un error de registro en SECOP');
     expect(html).not.toContain('millones');
+  });
+
+  it('puts a short link to SECOP by the source of the value, only with a link', () => {
+    const html = ready(pastoContract);
+    expect(text(html)).toMatch(/Según SECOP II · datos al 7 nov 2026 Ver en SECOP II/);
+    expect(html).toContain('aria-label="Ver en SECOP II (abre en otra pestaña)"');
+    expect(ready(fixtures.noDescriptionContract)).not.toContain('Ver en SECOP');
+  });
+
+  it('shows the value with the amount KeyFigure, and $ 0 in words, without a big figure', () => {
+    expect(text(ready(pastoContract))).toContain('$ 67,8 millones');
+    const zero = text(ready(fixtures.zeroValueContract));
+    expect(zero).toContain('SECOP lo registra por $ 0.');
   });
 
   it('offers «Leer completo» only for an object past 220 characters', () => {

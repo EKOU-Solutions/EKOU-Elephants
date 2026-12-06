@@ -260,11 +260,93 @@ export const CutDateUnknown: Story = {
 export const Loading: Story = { name: 'Cargando', args: { state: { status: 'loading' } } };
 export const NotFoundFromLink: Story = {
   name: 'No existe, llegando por un enlace: «Ir al mapa»',
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'El mensaje genérico: la API no sabe por qué falta (`reason: "unknown"`) o el id no tiene la forma de SECOP.',
+      },
+    },
+  },
   args: { state: { status: 'not_found', origin: 'link' } },
 };
 export const NotFoundFromApp: Story = {
   name: 'No existe, viniendo de Elephants: «Volver»',
   args: { state: { status: 'not_found', origin: 'app' } },
+};
+export const NotFoundBeforeWindow: Story = {
+  name: 'No existe: parece anterior a la ventana, con búsqueda en SECOP',
+  args: {
+    state: {
+      status: 'not_found',
+      origin: 'link',
+      why: {
+        reason: 'before_window',
+        id: 'CO1.PCCNTR.1500000',
+        source: 'secop_ii',
+        windowFrom: 2021,
+        windowTo: 2026,
+      },
+    },
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'La API responde `404` con `reason: "before_window"`: por su número, el contrato parece firmado antes del primer año de la ventana (el año del corte menos cinco). Es una estimación, así que la página dice «Parece». Muestra el número y un enlace a la búsqueda de SECOP, que no recibe el número en la dirección. Número de muestra.',
+      },
+    },
+  },
+};
+export const NotFoundBeforeWindowSecopI: Story = {
+  name: 'No existe: parece anterior a la ventana, SECOP I, viniendo de Elephants',
+  args: {
+    state: {
+      status: 'not_found',
+      origin: 'app',
+      why: {
+        reason: 'before_window',
+        id: '20-12-11223344-13325351',
+        source: 'secop_i',
+        windowFrom: 2021,
+        windowTo: 2026,
+      },
+    },
+  },
+};
+export const NotFoundAfterCut: Story = {
+  name: 'No existe: parece más reciente que el corte',
+  args: {
+    state: {
+      status: 'not_found',
+      origin: 'link',
+      why: {
+        reason: 'after_cut',
+        id: 'CO1.PCCNTR.10250000',
+        source: 'secop_ii',
+        cut: '2026-11',
+        cutDate: SAMPLE_CUT_DATE,
+      },
+    },
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'La API responde `404` con `reason: "after_cut"`: el número es mayor que el último del corte (SECOP II) o el año del proceso es posterior al del corte (SECOP I). La página dice la fecha de los datos actuales; sin ella, solo el mes del corte.',
+      },
+    },
+  },
+};
+export const NotFoundAfterCutNoDate: Story = {
+  name: 'No existe: parece más reciente, sin la fecha del corte',
+  args: {
+    state: {
+      status: 'not_found',
+      origin: 'link',
+      why: { reason: 'after_cut', id: 'CO1.PCCNTR.10250000', source: 'secop_ii', cut: '2026-11' },
+    },
+  },
 };
 export const Unavailable: Story = {
   name: 'Datos no disponibles, con «Reintentar»',
