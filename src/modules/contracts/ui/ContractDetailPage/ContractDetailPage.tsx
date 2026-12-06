@@ -402,7 +402,6 @@ export function ContractDetailPage({
             </span>
           </p>
           <p>SECOP es el registro público de los contratos del Estado.</p>
-          <p>Elephants, de EKOU</p>
         </div>
         <div className={styles.endActions}>{actions('end')}</div>
       </footer>

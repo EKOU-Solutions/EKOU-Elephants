@@ -1,18 +1,18 @@
 # Detalle de contrato
 
-Estado: **Maqueta en revisión**. Contrato de la API aprobado el 2026-11-17. Tarea: TASK-12 [#19](https://github.com/EKOU-Solutions/EKOU-Elephants/issues/19). Inicio: 2026-11-17.
+Estado: **Aprobada por Jouler el 2026-12-06** (Aprobación 2). Contrato de la API aprobado el 2026-11-17. Tarea: TASK-12 [#19](https://github.com/EKOU-Solutions/EKOU-Elephants/issues/19). Inicio: 2026-11-17.
 
 | Paso | Archivo | Estado |
 | --- | --- | --- |
 | 0. Contrato | [contract.md](contract.md) | Aprobado el 2026-11-17 (Jouler) |
 | 1. Datos | [data.md](data.md) | Hecho el 2026-11-17 (silver del corte 2026-11) |
 | 2. Experiencia y especificación | [bocetos.html](bocetos.html), [spec.md](spec.md) | 2026-11-19: Jouler aprobó **A en celular** y **D4 en escritorio**, después de tres rondas de escritorio y de probar D1 y D4 como páginas ([prototipo-d1.html](prototipo-d1.html), [prototipo-d4.html](prototipo-d4.html)). Especificación escrita el mismo día |
-| Datos y API | `pipeline/`, `src/modules/contracts/` | 2026-11-18: modelo gold `contract_detail`, `export-contracts` y `GET /api/contracts/:id`, con pruebas. 2026-12-05: solo el año del corte y el anterior, en grupos gzip; `corte-mensual.yml` los publica ([CI/CD](../../../ci-cd.md#detalle-de-los-contratos-task-12)) |
+| Datos y API | `pipeline/`, `src/modules/contracts/` | 2026-11-18: modelo gold `contract_detail`, `export-contracts` y `GET /api/contracts/:id`, con pruebas. 2026-12-05: los seis años de la ventana del mapa (2021–2026), solo del corte vigente, en grupos gzip, con `indice.json` para explicar los no encontrados; `corte-mensual.yml` los publica ([CI/CD](../../../ci-cd.md#detalle-de-los-contratos-task-12)) |
 | 3. Componentes | `src/components/ui/SignalItem/`, `src/components/ui/Button/`, `src/modules/contracts/ui/ContractTerm/`, `.storybook/docs/patterns/Navigation.mdx` | 2026-11-19: Señal confirmada con color por gravedad; `Button` acepta enlace; plazo en tramos; patrón «Volver» documentado. |
 | 4. Maqueta en Storybook | `src/modules/contracts/ui/ContractDetailPage/` | 2026-11-19: pantalla con una historia por estado, conectada a `/contratos/{id}` |
 | 4b. Página armada en el servidor | `web/src/pages/contratos/[id].astro` | 2026-11-21: la web de Astro arma la ficha con el mismo componente y la guarda en caché ([ADR-0004](../../../adr/0004-paginas-de-contratos.md)); ver `validation.md` |
 | 5. Validación | [validation.md](validation.md) | 2026-11-19: hecha, con los hallazgos corregidos |
-| 6. Aprobación 2 | — | Pendiente: revisión de Jouler |
+| 6. Aprobación 2 | — | 2026-12-06: Jouler la aprobó, con un último ajuste: quitar la firma «Elephants, de EKOU» del cierre por el momento |
 
 ## Observaciones de Jouler para la maqueta (2026-11-19)
 

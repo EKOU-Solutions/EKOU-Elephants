@@ -33,7 +33,7 @@ Un `h1` (el tipo de contrato) y un `h2` por franja. El orden es el mismo en celu
 | 11 | **¿Entre quiénes?** Entidad que contrata (nombre y NIT) y contratista | `buyer`, `supplier` | Lista de dos filas | `--el-color-line` | Sin NIT: solo el nombre. Persona natural: «Persona natural» y la explicación. Desconocido: «Sin datos del contratista» | MVP |
 | 12 | **¿Cuánto dura?** Un tramo del inicio al fin o, si hay días agregados, dos tramos: plazo inicial y agregado. Fecha de firma y frase del estado | `dates.*`, `status` | `ContractTerm` (nuevo, del módulo) | `--el-color-text`, `--el-color-control-border` | Sin inicio o sin fin: las fechas que haya, sin tramos, y «SECOP no trae la fecha de inicio.» o «SECOP no trae la fecha de fin.» | MVP |
 | 13 | **¿Cómo se eligió al contratista?** Modalidad con su norma, explicación en una frase y «Motivo registrado» | `procurementMethod`, `methodJustification` | Texto | `--el-size-body`, `--el-size-small` | Modalidad nula: la franja no se muestra. Sin motivo: sin esa línea | MVP |
-| 14 | Cierre: fuente, fecha, número en SECOP con «Copiar», «Elephants, de EKOU», y las dos acciones repetidas con los mismos colores de arriba | `source`, `id`, `sourceUrl`, fecha del corte | Texto + `Button` | `--el-color-text-muted` | — | MVP |
+| 14 | Cierre: fuente, fecha, número en SECOP con «Copiar» (sin firma de marca: Jouler la quitó el 2026-12-06), y las dos acciones repetidas con los mismos colores de arriba | `source`, `id`, `sourceUrl`, fecha del corte | Texto + `Button` | `--el-color-text-muted` | — | MVP |
 
 No se muestran: `exceedsLegalAdditionLimit` (es una señal, TASK-13), `sourceStatus`, `isPublicWorks` y el retraso (no es confiable, [data.md](data.md)).
 
@@ -155,7 +155,7 @@ Los de las tablas de arriba, más:
 - Persona natural: «Persona natural» + «No mostramos nombres de personas para proteger sus datos. El registro oficial está en SECOP.»
 - Sin documento del contratista: «Sin datos del contratista» + «SECOP no trae su documento.»
 - Fuente junto a la cifra: «Según SECOP II · datos al 7 nov 2026»; en celular, justo debajo, el enlace «Ver en SECOP II» (en su propia línea, para que la fecha no se parta).
-- Cierre: «Fuente: SECOP II, Colombia Compra Eficiente · datos al 7 nov 2026 · Número en SECOP: CO1.PCCNTR.7954915 · Copiar · Elephants, de EKOU».
+- Cierre: «Fuente: SECOP II, Colombia Compra Eficiente · datos al 7 nov 2026 · Número en SECOP: CO1.PCCNTR.7954915 · Copiar».
 - Cierre, una vez: «SECOP es el registro público de los contratos del Estado.»
 - Señales (fase 2): «Tiene 2 señales para revisar» · «Una señal pide revisar. No prueba nada irregular: puede tener una explicación.» El enlace «Cómo se calculan» entra cuando exista la página de metodología (TASK-07). Cada señal dice su nivel en texto («Gravedad alta», «Gravedad intermedia», «Gravedad baja»): califica la señal, no el contrato. En la vista previa, un aviso «Señales de ejemplo.» y la marca «Ejemplo» junto a la pregunta.
 - Fechas: «9 jun 2025». Pesos: «$ 67.815.383». Porcentaje: «20,9 %».
