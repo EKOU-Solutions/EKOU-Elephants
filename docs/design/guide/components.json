@@ -1,5 +1,5 @@
 {
-  "version": "1.14.0",
+  "version": "1.15.0",
   "about": "Catálogo legible por máquina de los componentes de Elephants. 'core' = revisado y aceptado (Ronda 05); 'candidate' = se puede usar, pero lo debe confirmar la primera página que lo necesite (ver .claude/skills/elephant-designer/references/build-page.md). Los componentes con 'component' ya son React en src/components/ui/ y traen sus propios estilos ('styles', CSS Modules); los demás son especificación con clases de components.css. build.py comprueba que los archivos, las clases y los tokens existan.",
   "components": [
     {
@@ -161,7 +161,7 @@
       "label_es": "Ícono",
       "status": "core",
       "reference": "preview.html#iconos",
-      "use": "Dibuja un ícono del conjunto aprobado por su nombre (<Icon name=\"search\" />), con trazo de 2 px. El proveedor (hoy Lucide) o un SVG propio se define solo en icons.ts. Decorativo por defecto; si va solo, lleva nombre accesible. La v1.3.0 suma plus, minus y maximize (zoom del mapa), link (copiar enlace) y arrow-left (volver).",
+      "use": "Dibuja un ícono del conjunto aprobado por su nombre (<Icon name=\"search\" />), con trazo de 2 px. El proveedor (hoy Lucide) o un SVG propio se define solo en icons.ts. Decorativo por defecto; si va solo, lleva nombre accesible. La v1.3.0 suma plus, minus y maximize (zoom del mapa), link (copiar enlace) y arrow-left (volver). La v1.15.0 suma chevron-right (abrir una fila de una lista).",
       "variants": [
         "16 px",
         "18 px",
@@ -609,6 +609,51 @@
       ],
       "component": "src/components/ui/SignalItem/SignalItem.tsx",
       "styles": "src/components/ui/SignalItem/SignalItem.module.css"
+    },
+    {
+      "name": "Contract row",
+      "label_es": "Fila de contrato",
+      "status": "core",
+      "reference": "Storybook: Módulos/Contracts/ContractRow",
+      "use": "Un contrato en la lista de un municipio o un departamento (TASK-11): el valor primero (siempre en millones), la fecha de firma, el objeto en 2 líneas (en MAYÚSCULAS pasa a minúscula con formatDescription), el lugar solo en el departamento y en Bogotá, y «Contrata: {entidad}» en 1 línea. Toda la fila es un enlace a /contratos/{id}, con «›» decorativo en la línea de la cifra. Componente de página: vive en el módulo de contratos.",
+      "variants": [
+        "normal",
+        "valor por revisar («SECOP registra $ X millones», sin negrita, con la nota de advertencia)",
+        "sin datos del valor (trama y «Sin datos del valor»)",
+        "$ 0 («SECOP lo registra por $ 0»)",
+        "sin objeto",
+        "lista del departamento («En {municipio}» o la marca «Sin municipio identificado» con trama)",
+        "Bogotá (marca «Registrado solo como Bogotá, D.C.» con trama)",
+        "carga (ContractRowLoading: bloques lisos, sin trama)"
+      ],
+      "tokens": [
+        "--el-color-line",
+        "--el-color-surface-subtle",
+        "--el-color-text",
+        "--el-color-text-muted",
+        "--el-control-height",
+        "--el-line-heading",
+        "--el-mark-radius",
+        "--el-numbers",
+        "--el-rule",
+        "--el-size-small",
+        "--el-size-subsection",
+        "--el-space-4",
+        "--el-space-8",
+        "--el-space-12",
+        "--el-space-16",
+        "--el-space-24",
+        "--el-weight-body",
+        "--el-weight-emphasis",
+        "--el-weight-heading"
+      ],
+      "a11y": [
+        "Enlace nativo de 44 px como mínimo, con foco visible y fondo con el puntero o el foco",
+        "Nombre en orden de lectura: «{valor}, firmado el {fecha}. {objeto}. [lugar.] Contrata: {entidad}»; el aviso de valor por revisar va justo después del valor",
+        "El color nunca va solo: trama con texto, advertencia con ícono y texto"
+      ],
+      "component": "src/modules/contracts/ui/ContractRow/ContractRow.tsx",
+      "styles": "src/modules/contracts/ui/ContractRow/ContractRow.module.css"
     }
   ]
 }
