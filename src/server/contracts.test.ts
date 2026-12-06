@@ -129,6 +129,19 @@ describe('GET /api/contracts/:id', () => {
     expect(body.dates.addedDays).toBeNull();
   });
 
+  it('returns a contract known only at its department, without municipality', async () => {
+    // TASK-11: the contracts the map counts only in a department also have a detail.
+    const onlyDepartment = {
+      ...company,
+      location: { municipality: null, department: { code: '52', name: 'Nariño' } },
+    };
+    const res = await app(await published([onlyDepartment])).app.request(
+      '/api/contracts/CO1.PCCNTR.7954915',
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as typeof onlyDepartment).location).toEqual(onlyDepartment.location);
+  });
+
   it('finds a contract that is not the first line of its file', async () => {
     const files = await published([company]);
     const key = await contractKey(CUT, company.id);
@@ -278,6 +291,7 @@ describe('GET /api/contracts/:id', () => {
 });
 
 describe('GET /api/contracts?municipality=&year=&page=', () => {
+  const pasto = { kind: 'municipality', code: '52001' } as const;
   const row = (n: number) => ({
     id: `CO1.PCCNTR.${n}`,
     source: 'secop_ii',
@@ -285,13 +299,14 @@ describe('GET /api/contracts?municipality=&year=&page=', () => {
     buyer: 'ALCALDIA DE PASTO',
     signed: '2026-03-01',
     currentCents: 1_000_000 - n,
+    reliable: true,
   });
   /** The list of Pasto in 2026 as the pipeline writes it: a header, then one contract per line. */
-  function withList(total: number, chunk = 0, rows = [row(1), row(2)]) {
+  function withList(total: number, chunk = 0, rows: object[] = [row(1), row(2)]) {
     return {
       [claves.puntero]: JSON.stringify({ corte: CUT }),
       [claves.corte(CUT)]: JSON.stringify(cutFile),
-      [listKey(CUT, '52001', 2026, chunk)]:
+      [listKey(CUT, pasto, 2026, chunk)]:
         `${[JSON.stringify({ total }), ...rows.map((r) => JSON.stringify(r))].join('\n')}\n`,
     };
   }
@@ -330,6 +345,50 @@ describe('GET /api/contracts?municipality=&year=&page=', () => {
     ]);
   });
 
+  it('returns an unreliable value with its flag, and only an unknown value as null', async () => {
+    const rows = [
+      row(1),
+      { ...row(2), reliable: false },
+      { ...row(3), currentCents: null, reliable: false },
+    ];
+    const res = await app(withList(3, 0, rows)).app.request(
+      '/api/contracts?municipality=52001&year=2026',
+    );
+    const body = (await res.json()) as {
+      items: { currentCents: number | null; reliable: boolean }[];
+    };
+    expect(body.items.map((i) => [i.currentCents, i.reliable])).toEqual([
+      [999_999, true],
+      [999_998, false],
+      [null, false],
+    ]);
+    expect(body).not.toHaveProperty('totalSinMunicipio');
+  });
+
+  it('Bogotá also lists its contracts registered only in its department', async () => {
+    const bogota = { kind: 'municipality', code: '11001' } as const;
+    const place = { code: '11001', name: 'Bogotá, D.C.' };
+    const rows = [
+      { ...row(1), municipality: null },
+      { ...row(2), municipality: place },
+    ];
+    const files = {
+      ...withList(0),
+      [listKey(CUT, bogota, 2026, 0)]: `${[
+        JSON.stringify({ total: 2, totalSinMunicipio: 1 }),
+        ...rows.map((r) => JSON.stringify(r)),
+      ].join('\n')}\n`,
+    };
+    const res = await app(files).app.request('/api/contracts?municipality=11001&year=2026');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      municipality: '11001',
+      total: 2,
+      totalSinMunicipio: 1,
+      items: rows,
+    });
+  });
+
   it('a municipality without contracts that year has an empty list', async () => {
     const res = await app(withList(2)).app.request('/api/contracts?municipality=05001&year=2026');
     expect(res.status).toBe(200);
@@ -356,6 +415,7 @@ describe('GET /api/contracts?municipality=&year=&page=', () => {
     'municipality=52001&year=26',
     'municipality=52001&year=2026&page=0',
     'municipality=..%2F..&year=2026',
+    'municipality=52001&department=52&year=2026',
   ])('answers 400 without reading any data for %s', async (query) => {
     const { app: api, read } = app(withList(2));
     const res = await api.request(`/api/contracts?${query}`);
@@ -368,6 +428,97 @@ describe('GET /api/contracts?municipality=&year=&page=', () => {
     const leaked = { ...row(1), supplier: 'NOMBRE' };
     const res = await app(withList(1, 0, [leaked])).app.request(
       '/api/contracts?municipality=52001&year=2026',
+    );
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain('NOMBRE');
+  });
+});
+
+describe('GET /api/contracts?department=&year=&page=', () => {
+  const narino = { kind: 'department', code: '52' } as const;
+  const pasto = { code: '52001', name: 'Pasto' };
+  const row = (n: number, municipality: typeof pasto | null) => ({
+    id: `CO1.PCCNTR.${n}`,
+    source: 'secop_ii',
+    description: `Contrato ${n}`,
+    buyer: 'GOBERNACION DE NARIÑO',
+    signed: '2026-03-01',
+    currentCents: 1_000_000 - n,
+    reliable: true,
+    municipality,
+  });
+  const rows = [row(1, pasto), row(2, null)];
+  function withList(header: object = { total: 2, totalSinMunicipio: 1 }, items: object[] = rows) {
+    return {
+      [claves.puntero]: JSON.stringify({ corte: CUT }),
+      [claves.corte(CUT)]: JSON.stringify(cutFile),
+      [listKey(CUT, narino, 2026, 0)]:
+        `${[JSON.stringify(header), ...items.map((r) => JSON.stringify(r))].join('\n')}\n`,
+    };
+  }
+
+  it('returns the department list with its contracts without municipality, from one file', async () => {
+    const { app: api, read } = app(withList());
+    const res = await api.request('/api/contracts?department=52&year=2026');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      department: '52',
+      year: 2026,
+      total: 2,
+      totalSinMunicipio: 1,
+      page: 1,
+      pageSize: 50,
+      pages: 1,
+      items: rows,
+      cut: CUT,
+    });
+    expect(res.headers.get('cache-control')).toBe(
+      'public, max-age=300, stale-while-revalidate=86400',
+    );
+    expect(read.filter((k) => k.includes('/listas-contratos/'))).toEqual([
+      'datos/2026-11/listas-contratos/departamento/52/2026-0.ndjson.gz',
+    ]);
+  });
+
+  it('a department without contracts that year has an empty list', async () => {
+    const res = await app(withList()).app.request('/api/contracts?department=05&year=2026');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ total: 0, totalSinMunicipio: 0, pages: 0, items: [] });
+  });
+
+  it('answers 404 for a page after the last one and 400 for a year outside the cut', async () => {
+    const api = app(withList()).app;
+    const after = await api.request('/api/contracts?department=52&year=2026&page=2');
+    expect(after.status).toBe(404);
+    expect(await after.json()).toEqual({ error: 'page_not_found' });
+    const before = await api.request('/api/contracts?department=52&year=2020');
+    expect(before.status).toBe(400);
+    expect(await before.json()).toEqual({ error: 'year_out_of_window', from: 2021, to: 2026 });
+  });
+
+  it.each([
+    'department=5&year=2026',
+    'department=520&year=2026',
+    'department=52',
+    'department=52&year=2026&page=0',
+    'department=..&year=2026',
+    'year=2026',
+  ])('answers 400 without reading any data for %s', async (query) => {
+    const { app: api, read } = app(withList());
+    const res = await api.request(`/api/contracts?${query}`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid_list_query' });
+    expect(read).toEqual([]);
+  });
+
+  it.each([
+    ['a header without the contracts without municipality', { total: 2 }, rows],
+    ['more without municipality than in the list', { total: 2, totalSinMunicipio: 3 }, rows],
+    ['a row without its municipality', undefined, [{ ...row(1, pasto), municipality: undefined }]],
+    ['a row with a field outside the list', undefined, [{ ...row(1, pasto), supplier: 'NOMBRE' }]],
+  ])('answers 503, not the data, for %s', async (_case, header, items) => {
+    const res = await app(withList(header, items)).app.request(
+      '/api/contracts?department=52&year=2026',
     );
     expect(res.status).toBe(503);
     expect(await res.text()).not.toContain('NOMBRE');

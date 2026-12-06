@@ -253,9 +253,14 @@ export function ContractDetailPage({
   return (
     <main className={styles.page}>
       <div className={styles.top}>
+        {/* Minimal fallback until the design flow defines the page without municipality (TASK-11). */}
         <BackLink
-          href={`${MAP_PATH}/${location.municipality.code}`}
-          label={location.municipality.name}
+          href={
+            location.municipality
+              ? `${MAP_PATH}/${location.municipality.code}`
+              : `${MAP_PATH}/departamento/${location.department.code}`
+          }
+          label={(location.municipality ?? location.department).name}
         />
         <div className={styles.topActions}>{actions('top')}</div>
       </div>
@@ -263,8 +268,8 @@ export function ContractDetailPage({
       <header className={styles.head}>
         <p className={styles.kicker}>
           {/* Bogotá, D.C. is its own department: said once. */}
-          {location.municipality.name === location.department.name
-            ? location.municipality.name
+          {!location.municipality || location.municipality.name === location.department.name
+            ? location.department.name
             : `${location.municipality.name}, ${location.department.name}`}
         </p>
         <Title titleRef={titleRef}>{headline(contract.type)}</Title>

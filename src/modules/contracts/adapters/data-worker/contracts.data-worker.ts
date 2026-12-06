@@ -5,7 +5,7 @@ import {
   type ContractIndex,
   type ContractRecord,
 } from '../../domain/contract';
-import type { ContractListItem } from '../../domain/contract-list';
+import { type ContractListItem, type ListPlace, listMixesPlaces } from '../../domain/contract-list';
 
 /** Read files by key, so tests can use an in-memory fake instead of the data Worker. */
 export interface ObjectStore {
@@ -92,7 +92,10 @@ const contractSchema: z.ZodType<ContractRecord> = z
     provisional: z.boolean(),
     buyer: z.object({ name: z.string().min(1), taxId: z.string().nullable() }).strict(),
     supplier,
-    location: z.object({ municipality: place(/^\d{5}$/), department: place(/^\d{2}$/) }).strict(),
+    // A null municipality: the contract is known only at its department (TASK-11).
+    location: z
+      .object({ municipality: place(/^\d{5}$/).nullable(), department: place(/^\d{2}$/) })
+      .strict(),
     dates: z
       .object({
         signed: z.iso.date(),
@@ -115,31 +118,45 @@ const contractSchema: z.ZodType<ContractRecord> = z
   .strict();
 
 /**
- * Lists by municipality (TASK-11, `ekou-pipeline export-contracts`,
+ * Lists by municipality and by department (TASK-11, `ekou-pipeline export-contracts`,
  * pipeline/src/ekou_pipeline/contract_lists.py). Also mirrors the pipeline:
  *
- * - `datos/<cut>/listas-contratos/<municipality>/<year>-<chunk>.ndjson.gz`, LIST_CHUNK contracts
- *   per file, highest value first. A municipality without contracts that year has no file.
- * - Every file starts with `{"total":<contracts of the list>}`, then one contract per line.
+ * - `datos/<cut>/listas-contratos/<municipality>/<year>-<chunk>.ndjson.gz` and
+ *   `datos/<cut>/listas-contratos/departamento/<department>/<year>-<chunk>.ndjson.gz`, LIST_CHUNK
+ *   contracts per file, highest value first. A place without contracts that year has no file.
+ * - Every file starts with `{"total":<contracts of the list>}`, then one contract per line. Lists
+ *   that mix places (a department, Bogotá) add `totalSinMunicipio` to the header and
+ *   `municipality` (a place or null) to every item.
  */
 const LIST_CHUNK = 2_000;
 
-export function listKey(cut: string, municipality: string, year: number, chunk: number): string {
-  return `datos/${cut}/listas-contratos/${municipality}/${year}-${chunk}.ndjson.gz`;
+export function listKey(cut: string, place: ListPlace, year: number, chunk: number): string {
+  const folder = place.kind === 'department' ? `departamento/${place.code}` : place.code;
+  return `datos/${cut}/listas-contratos/${folder}/${year}-${chunk}.ndjson.gz`;
 }
 
-const listItemSchema: z.ZodType<ContractListItem> = z
-  .object({
-    id: z.string().min(1),
-    source: z.enum(['secop_i', 'secop_ii']),
-    description: z.string().min(1).nullable(),
-    buyer: z.string().min(1),
-    signed: z.iso.date(),
-    currentCents: cents,
-  })
+const listItemFields = {
+  id: z.string().min(1),
+  source: z.enum(['secop_i', 'secop_ii']),
+  description: z.string().min(1).nullable(),
+  buyer: z.string().min(1),
+  signed: z.iso.date(),
+  currentCents: cents,
+  reliable: z.boolean(),
+};
+const listItemSchema: z.ZodType<ContractListItem> = z.object(listItemFields).strict();
+const mixedListItemSchema: z.ZodType<ContractListItem> = z
+  .object({ ...listItemFields, municipality: place(/^\d{5}$/).nullable() })
   .strict();
 
 const listHeaderSchema = z.object({ total: z.number().int().positive() }).strict();
+const mixedListHeaderSchema = z
+  .object({
+    total: z.number().int().positive(),
+    totalSinMunicipio: z.number().int().nonnegative(),
+  })
+  .strict()
+  .refine((header) => header.totalSinMunicipio <= header.total);
 
 function parseLine<T>(line: string | undefined, schema: z.ZodType<T>, key: string): T {
   let raw: unknown;
@@ -185,25 +202,30 @@ export function contractsFromData(store: ObjectStore): ContractReader {
   }
 
   return {
-    async listOf(cut, municipality, year, offset, limit) {
+    async listOf(cut, place, year, offset, limit) {
+      const mixed = listMixesPlaces(place);
+      const headerSchema: z.ZodType<{ total: number; totalSinMunicipio?: number }> = mixed
+        ? mixedListHeaderSchema
+        : listHeaderSchema;
+      const itemSchema = mixed ? mixedListItemSchema : listItemSchema;
       const chunk = Math.floor(offset / LIST_CHUNK);
-      const key = listKey(cut, municipality, year, chunk);
+      const key = listKey(cut, place, year, chunk);
       const lines = await readList(key);
       if (!lines) {
         // Past the last file: the size of the list comes from the first one.
         if (chunk === 0) return null;
-        const firstKey = listKey(cut, municipality, year, 0);
+        const firstKey = listKey(cut, place, year, 0);
         const first = await readList(firstKey);
         if (!first) return null;
-        return { total: parseLine(first[0], listHeaderSchema, firstKey).total, items: [] };
+        return { ...parseLine(first[0], headerSchema, firstKey), items: [] };
       }
-      const { total } = parseLine(lines[0], listHeaderSchema, key);
+      const header = parseLine(lines[0], headerSchema, key);
       // Only the lines of the page are parsed, never the whole file.
       const start = 1 + (offset % LIST_CHUNK);
       const items = lines
         .slice(start, start + limit)
-        .map((line) => parseLine(line, listItemSchema, key));
-      return { total, items };
+        .map((line) => parseLine(line, itemSchema, key));
+      return { ...header, items };
     },
 
     async byId(cut, id) {

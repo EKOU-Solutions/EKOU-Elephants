@@ -84,6 +84,15 @@ def test_detail_has_the_contract_shape() -> None:
     assert detail["amounts"]["paidCents"] is None
 
 
+def test_detail_of_a_contract_without_municipality_keeps_its_department() -> None:
+    # TASK-11: a contract known only at its department has a detail, without municipality.
+    row = {**_ROW, "municipality_code": None, "municipality_name": None}
+    assert contract_detail(row)["location"] == {
+        "municipality": None,
+        "department": {"code": "52", "name": "Nariño"},
+    }
+
+
 @pytest.mark.parametrize(
     ("kind", "expected"),
     [("natural_person", {"kind": "natural_person"}), ("unknown", {"kind": "unknown"})],
@@ -251,6 +260,8 @@ def test_cli_exports_and_packs(
     # TASK-11: the lists of each municipality, packed for the Release.
     assert json.loads(out[1])["contracts"] == 2
     assert (tmp_path / "listas-contratos/2026-11/52001/2025-0.ndjson.gz").exists()
+    assert json.loads(out[1])["department_contracts"] == 2
+    assert (tmp_path / "listas-contratos/2026-11/departamento/52/2025-0.ndjson.gz").exists()
     assert (tmp_path / "publicacion/2026-11/listas-contratos.tar").exists()
     with tarfile.open(tmp_path / "publicacion/2026-11/contratos-0.tar") as tar:
         assert INDEX in tar.getnames()

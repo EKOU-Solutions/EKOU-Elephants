@@ -132,8 +132,9 @@ def _warehouse(path: Path, corte: str = "2026-11") -> None:
             """
             create table resumen_municipal as
             select * from (values
-                ('05001', 2025, 12, 1500.0), ('05001', 2022, 3, null), ('81001', 2024, 0, null)
-            ) t(cod_mpio, anio, contratos, valor_contratado)
+                ('05001', 2025, 12, 1500.0, null::bigint), ('05001', 2022, 3, null, null),
+                ('81001', 2024, 0, null, null)
+            ) t(cod_mpio, anio, contratos, valor_contratado, contratos_solo_departamento)
             """
         )
         conn.execute(
@@ -152,6 +153,39 @@ def _con_san_andres(path: Path) -> None:
             "('88001', 'SAN ANDRÉS', 'municipio', '88', 'CO-SAP', 'ARCHIPIÉLAGO DE SAN ANDRÉS', "
             "2021, 2026, null, '2026-11')"
         )
+
+
+def _con_bogota(path: Path) -> None:
+    with duckdb.connect(str(path)) as conn:
+        conn.execute(
+            "insert into mapa_municipios_corte values "
+            "('11001', 'BOGOTÁ, D.C.', 'municipio', '11', 'CO-DC', 'BOGOTÁ, D.C.', "
+            "2021, 2026, 194046, '2026-11')"
+        )
+        conn.execute("insert into resumen_municipal values ('11001', 2026, 215027, 99.0, 20981)")
+
+
+def test_bogota_summary_says_how_many_contracts_are_only_in_its_department(
+    tmp_path: Path,
+) -> None:
+    # TASK-11: Bogotá counts its list, which includes the contracts registered only as Bogotá, D.C.
+    database = tmp_path / "ekou.duckdb"
+    _warehouse(database)
+    _con_bogota(database)
+    out = tmp_path / "out"
+    with duckdb.connect(str(database), read_only=True) as conn:
+        export_mapa(conn, corte="2026-11", fecha_datos=date(2026, 11, 7), out_dir=out)
+    archivos = _paquete(out / "resumen.tar.gz")
+    assert archivos["resumen/11001.json"]["porAnio"]["2026"]["contratado"] == {
+        "valor": 99,
+        "contratos": 215027,
+        "contratosSoloDepartamento": 20981,
+    }
+    # Only Bogotá has it.
+    assert (
+        "contratosSoloDepartamento"
+        not in archivos["resumen/05001.json"]["porAnio"]["2025"]["contratado"]
+    )
 
 
 def _paquete(path: Path) -> dict[str, dict[str, Any]]:

@@ -74,7 +74,8 @@ export function descargarCorte(corte, destino, run = ejecutar) {
 }
 
 // El detalle de los contratos (TASK-12) viaja en el Release como contratos-<n>.tar, y las listas por
-// municipio (TASK-11) en un solo listas-contratos.tar, con una carpeta por municipio.
+// municipio y por departamento (TASK-11) en un solo listas-contratos.tar, con una carpeta por
+// municipio y otra por departamento dentro de departamento/.
 const PAQUETE_CONTRATOS = /^contratos-\d+\.tar$/;
 const LISTAS = 'listas-contratos';
 const PAQUETE_LISTAS = `${LISTAS}.tar`;
@@ -92,8 +93,9 @@ function archivosDelRelease(corte) {
 /**
  * Baja el detalle de los contratos de un corte y lo deja en `<destino>/contratos/<grupo>.ndjson.gz`,
  * como lo lee la API, con `contratos/indice.json` (viaja en `contratos-0.tar`; la API lo lee para
- * decir por qué falta un contrato), y sus listas por municipio (TASK-11) en
- * `<destino>/listas-contratos/<municipio>/<año>-<parte>.ndjson.gz`. Se extrae todo lo que traen
+ * decir por qué falta un contrato), y sus listas (TASK-11) en
+ * `<destino>/listas-contratos/<municipio>/<año>-<parte>.ndjson.gz` y
+ * `<destino>/listas-contratos/departamento/<departamento>/<año>-<parte>.ndjson.gz`. Se extrae todo lo que traen
  * los paquetes, sin filtrar. Lo usan el corte mensual (job `datos`) y `npm run corte:armar`
  * (ADR 0003), para que las dos formas de publicar lleven los contratos. Un Release anterior a TASK-12 no trae
  * los paquetes: avisa y devuelve false; sus contratos responden 404.
@@ -136,7 +138,7 @@ export function descargarContratos(corte, destino, run = ejecutar, listar = arch
     ]);
     run('tar', ['-xf', PAQUETE_LISTAS], { cwd: listas });
     rmSync(join(listas, PAQUETE_LISTAS), { force: true });
-  } else console.warn(`El Release corte-${corte} no trae las listas de contratos por municipio.`);
+  } else console.warn(`El Release corte-${corte} no trae las listas de contratos.`);
   return true;
 }
 
@@ -275,7 +277,7 @@ function gruposSinComprimir(raiz) {
   return readdirSync(datos, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .flatMap((d) =>
-      // Los grupos del detalle (TASK-12) y las listas por municipio (TASK-11), con sus carpetas.
+      // Los grupos del detalle (TASK-12) y las listas (TASK-11), con sus carpetas.
       ['contratos', LISTAS].flatMap((carpeta) => {
         const ruta = join(datos, d.name, carpeta);
         if (!existsSync(ruta)) return [];

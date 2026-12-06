@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
         "export-contracts",
         help=(
             "exporta el detalle de los contratos (TASK-12) en grupos y las listas por municipio"
-            " (TASK-11) para el Worker de datos"
+            " y por departamento (TASK-11) para el Worker de datos"
         ),
     )
     _add_corte(export_contracts_cmd)

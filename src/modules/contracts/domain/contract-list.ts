@@ -1,8 +1,9 @@
-// Contracts of a municipality (TASK-11): docs/design/pages/municipality-contracts/contract.md.
+// Contracts of a municipality or a department (TASK-11):
+// docs/design/pages/municipality-contracts/contract.md.
 
-import type { ContractSource } from './contract';
+import type { ContractSource, Place } from './contract';
 
-/** One contract in the list of a municipality: what the row shows, and its id to open the detail. */
+/** One contract in a list: what the row shows, and its id to open the detail. */
 export interface ContractListItem {
   id: string;
   source: ContractSource;
@@ -12,23 +13,57 @@ export interface ContractListItem {
   buyer: string;
   /** ISO date. */
   signed: string;
-  /** Current value in cents of a peso; null if unknown or not reliable (it goes last). */
+  /** Current value in cents of a peso, also when not reliable; null only if unknown. */
   currentCents: number | null;
+  /** False: the value has a magnitude alert or is unknown; it goes last in the list. */
+  reliable: boolean;
+  /**
+   * Only in lists that mix places (a department, Bogotá): the municipality of the contract, or
+   * null when it is known only at its department ("sin municipio identificado").
+   */
+  municipality?: Place | null;
 }
 
-/** The contracts of a municipality signed in a year, highest value first, one page at a time. */
-export interface ContractListPage {
-  municipality: string;
+/** Whose list: a municipality (5-digit DANE code) or a department (2 digits). */
+export type ListPlace =
+  | { kind: 'municipality'; code: string }
+  | { kind: 'department'; code: string };
+
+interface ListPageBase {
   year: number;
   total: number;
   page: number;
   pageSize: number;
-  /** 0 when the municipality has no contracts that year. */
+  /** 0 when the place has no contracts that year. */
   pages: number;
   items: ContractListItem[];
   /** Monthly cut the data belongs to, "AAAA-MM". */
   cut: string;
 }
+
+/** The contracts of a place signed in a year, highest value first, one page at a time. */
+export type ContractListPage =
+  | (ListPageBase & {
+      municipality: string;
+      /** Only for Bogotá (CAPITAL_DISTRICT): its contracts registered only in its department. */
+      totalSinMunicipio?: number;
+    })
+  | (ListPageBase & {
+      department: string;
+      /** Contracts of the department without a municipality (the rest are in its municipalities). */
+      totalSinMunicipio: number;
+    });
+
+/**
+ * Bogotá is the only municipality of its department (11), so its list also has the contracts
+ * registered only as Bogotá, D.C. (the department), with `municipality: null` (spec, 2026-12-06).
+ * Mirrors `BOGOTA` in pipeline/src/ekou_pipeline/contract_lists.py.
+ */
+export const CAPITAL_DISTRICT = '11001';
+
+/** Lists whose items say their municipality and whose header counts those without one. */
+export const listMixesPlaces = (place: ListPlace) =>
+  place.kind === 'department' || place.code === CAPITAL_DISTRICT;
 
 /** Contracts per page of the API. */
 export const LIST_PAGE_SIZE = 50;

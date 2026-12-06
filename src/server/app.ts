@@ -26,6 +26,7 @@ export function crearApp(db: Queryable, datos: ObjectStore = sinDatos) {
         '/api/salud',
         '/api/mapa/territorios/:codigo/resumen',
         '/api/contracts?municipality=&year=&page=',
+        '/api/contracts?department=&year=&page=',
         '/api/contracts/:id',
       ],
     }),
