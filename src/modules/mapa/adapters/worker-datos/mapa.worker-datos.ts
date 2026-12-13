@@ -20,7 +20,10 @@ export interface AlmacenObjetos {
  * Release with the same names, and `datos/latest.json` points to the current cut. A key is fetched
  * as a path, and 404 means the file does not exist.
  */
-export function almacenDesdeWorker(worker: Fetcher | undefined): AlmacenObjetos | undefined {
+// The whole Response, not only its text: the contracts module reads its gzip files as bytes.
+export function almacenDesdeWorker(
+  worker: Fetcher | undefined,
+): { get(clave: string): Promise<Response | null> } | undefined {
   if (!worker) return undefined;
   return {
     async get(clave) {

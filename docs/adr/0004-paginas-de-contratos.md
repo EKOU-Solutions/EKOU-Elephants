@@ -218,10 +218,10 @@ Fuentes: [precios](https://developers.cloudflare.com/workers/platform/pricing/) 
 - **Preact podría no soportar algo de React 19** que usen nuestros componentes. Se confirma corriendo `npm run test:stories` con Preact.
 - **CPU al armar un contrato:** no está medida. Decide si se puede empezar en el plan gratuito (ver «¿Hay que pagar desde el principio?»).
 - **Tope diario del plan gratuito:** si se agota, se cae la API y los contratos hasta la medianoche UTC. Se mitiga con la alerta de consumo y el paso al plan de pago al llegar al 70 %.
-- **Peso de los datos:** nadie ha probado publicar los 7,9 GB de contratos en el Worker de datos. Si no se puede, los grupos de contratos pasan a R2, que costaría centavos al mes.
+- **Peso de los datos:** nadie ha probado publicar los 7,9 GB de contratos en el Worker de datos. Si no se puede, los grupos de contratos pasan a R2, que costaría centavos al mes. *Actualización 2026-12-05:* se publican los contratos de los seis años del mapa, en grupos gzip y solo en el corte vigente: 1,15 GB con el corte 2026-12, subidos al Worker de datos de un PR en 68 s. La API nunca consulta SECOP. Ver [el contrato del detalle](../design/pages/contract-detail/contract.md#actualización-2026-12-05-2-los-seis-años-del-mapa-sin-consultar-secop).
 - **La caché es por centro de datos:** cada centro de datos arma su propia copia la primera vez. Si eso pesa en la CPU o en el tiempo de respuesta, se agrega R2 como copia compartida.
 - **Pasar del mapa a un contrato recarga la página**, porque son páginas distintas. Dentro del mapa la navegación sigue igual. Este cambio de experiencia pasa por el flujo de diseño.
-- **La lista paginada de contratos del municipio** necesita un export nuevo por municipio. Se define en el flujo de diseño de TASK-11.
+- **La lista paginada de contratos del municipio** necesita un export nuevo por municipio. Se define en el flujo de diseño de TASK-11. *Decisión 2026-12-05:* listas estáticas por municipio y año para los seis años del mapa, en archivos de 2.000 contratos, solo del corte vigente (unos 8.900 archivos).
 
 ## Qué cambia y quién lo hace
 

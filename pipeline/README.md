@@ -80,6 +80,12 @@ Por último, `export` escribe los archivos abiertos del corte en `data/publicaci
 uv run ekou-pipeline export --corte 2026-11
 ```
 
+`export-contracts` escribe el detalle de los contratos (TASK-12) para la API: los contratos del mapa municipal de toda su ventana, el año del corte y los cinco anteriores (variable de dbt `anios_ventana`), unos 6,9 M, repartidos en 4.096 archivos gzip en `data/contratos/<corte>/`. Con `--pack` los empaqueta además en cuatro `contratos-<n>.tar` dentro de la carpeta de publicación, para el Release. Con gzip, el corte 2026-12 da 6.874.351 contratos y 1,15 GB en unos 3 minutos y medio. El corte mensual lo ejecuta: ver [CI/CD](../docs/ci-cd.md#detalle-de-los-contratos-task-12).
+
+```bash
+uv run ekou-pipeline export-contracts --corte 2026-11 --pack
+```
+
 ## Ejecución mensual
 
 El workflow [`corte-mensual`](../.github/workflows/corte-mensual.yml) corre el día 1 de cada mes a las 11:17 UTC en GitHub Actions: `extract` → `transform` → `compuertas` → `export` → publicación.
@@ -154,6 +160,7 @@ src/ekou_pipeline/
 ├── transform.py   # ejecuta dbt para un corte
 ├── compuertas.py  # compuertas de calidad del corte antes de publicar
 ├── publish.py     # exporta el corte a Parquet, CSV y JSON para publicarlo
+├── contracts.py   # exporta el detalle de los contratos en grupos para la API (TASK-12)
 ├── seudonimo.py   # HMAC-SHA256 de los documentos de personas naturales
 ├── dbt_plugin.py  # expone ekou_seudonimo() dentro de DuckDB
 └── cli.py         # comando ekou-pipeline
