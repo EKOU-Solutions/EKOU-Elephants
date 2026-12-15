@@ -364,19 +364,27 @@ def _gasto_por_territorio(conn: duckdb.DuckDBPyConnection) -> _PorTerritorio:
 
 
 def _contratado_por_territorio(conn: duckdb.DuckDBPyConnection) -> _PorTerritorio:
+    # `contratos_solo_departamento`: solo Bogotá (11001), que cuenta también los contratos
+    # registrados solo como su departamento (TASK-11); en los demás es null y no sale.
     consultas = {
-        "municipio": "select cod_mpio, anio, contratos, valor_contratado from resumen_municipal",
+        "municipio": (
+            "select cod_mpio, anio, contratos, valor_contratado, contratos_solo_departamento"
+            " from resumen_municipal"
+        ),
         "departamento": (
-            "select cod_dpto, anio, contratos, valor_contratado from resumen_departamento"
+            "select cod_dpto, anio, contratos, valor_contratado, null from resumen_departamento"
         ),
     }
     resultado: _PorTerritorio = {}
     for nivel, sql in consultas.items():
-        for codigo, anio, contratos, valor in conn.execute(sql).fetchall():
-            resultado.setdefault((nivel, codigo), {})[int(anio)] = {
+        for codigo, anio, contratos, valor, solo_departamento in conn.execute(sql).fetchall():
+            cifras: dict[str, Any] = {
                 "valor": None if valor is None else _pesos(valor),
                 "contratos": int(contratos),
             }
+            if solo_departamento is not None:
+                cifras["contratosSoloDepartamento"] = int(solo_departamento)
+            resultado.setdefault((nivel, codigo), {})[int(anio)] = cifras
     return resultado
 
 

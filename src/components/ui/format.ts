@@ -24,3 +24,16 @@ export function shortPesos(cents: number): string {
   const text = formatNumber(amount, 1);
   return `$ ${text} ${text === '1' ? one : many}`;
 }
+
+/**
+ * Cents → the figure of a row in a list of contracts: always in millions, never «billones», so the
+ * scale reads from the length of the figure (design-system.md, «Dinero en filas de una lista»).
+ * «$ 4.205.028 millones» from 10 millions, «$ 6,2 millones» from 1 to 10, the exact value under 1.
+ */
+export function listPesos(cents: number): string {
+  const pesos = Math.round(cents / CENTS);
+  if (Math.abs(pesos) < MILLION) return exactPesos(cents);
+  const millions = pesos / MILLION;
+  const text = formatNumber(millions, Math.abs(millions) < 10 ? 1 : 0);
+  return `$ ${text} ${text === '1' ? 'millón' : 'millones'}`;
+}

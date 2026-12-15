@@ -19,7 +19,15 @@ export type GastoPublico = {
   reservas: Desglose | null;
   cuentasPorPagar: Desglose | null;
 };
-export type Contratado = { valor: number | null; contratos: number };
+export type Contratado = {
+  valor: number | null;
+  contratos: number;
+  /**
+   * Only Bogotá (11001): how many of `contratos` are registered only as Bogotá, D.C. (department
+   * 11), without municipality. Its count includes them, like its contract list (TASK-11).
+   */
+  contratosSoloDepartamento?: number;
+};
 export type FuenteResumen = Fuente & {
   /** Date the source is current to (ISO date). */
   fechaCorte: string;

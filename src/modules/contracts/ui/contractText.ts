@@ -132,9 +132,10 @@ export function pageTitle(contract: Pick<ContractDetail, 'type' | 'buyer'>): str
  */
 export function pageDescription(contract: ContractDetail, cutDate?: string): string {
   const { municipality, department } = contract.location;
+  // Without municipality (TASK-11), the department alone until the design flow sets its text.
   const place =
-    municipality.name === department.name
-      ? municipality.name
+    !municipality || municipality.name === department.name
+      ? department.name
       : `${municipality.name}, ${department.name}`;
   const source = `${SOURCE_NAME[contract.source]}, ${cutLabel(contract.cut, cutDate)}`;
   const what = `${headline(contract.type)} en ${place}. Entidad: ${contract.buyer.name}.`;

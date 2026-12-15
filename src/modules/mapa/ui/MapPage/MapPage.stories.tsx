@@ -1,3 +1,5 @@
+import { ContractListView } from '../../../contracts/ui/ContractList/ContractList';
+import { firstPage } from '../../../contracts/ui/ContractList/ContractList.fixtures';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
@@ -460,4 +462,34 @@ export const Signals: Story = {
       <Page initial={{ view: 'municipality', code: '05001' }} state={{ status: 'ready', map }} />
     );
   },
+};
+
+export const ContractListing: Story = {
+  name: 'Lista de contratos en el panel',
+  render: () => (
+    <PorAnio
+      inicial={2026}
+      initial={{ view: 'municipality', code: '23678', list: true }}
+      listing={{
+        name: 'San Carlos',
+        path: '/mapa/23678/contratos?anio=2026',
+        body: (
+          <ContractListView
+            name="San Carlos"
+            department="Córdoba"
+            code="23678"
+            full
+            year={2026}
+            pages={1}
+            cut="2026-12"
+            cutDate="2026-12-02"
+            state={{ status: 'ready', data: firstPage }}
+            onLoad={() => {}}
+            onOpen={() => {}}
+            onContract={() => {}}
+          />
+        ),
+      }}
+    />
+  ),
 };

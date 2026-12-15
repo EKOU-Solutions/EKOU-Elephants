@@ -16,6 +16,7 @@ with works as (
     from {{ ref('contratos') }} c
     inner join {{ ref('stg_divipola') }} d on d.cod_mpio = c.cod_mpio_ejecucion
     {{ detail_scope(cut_year, var('anios_ventana', 5)) }}
+        and c.confianza_ubicacion in ('alta', 'media_alta', 'media')
         and c.es_obra and c.tipo_contrato = 'Obra'
         and coalesce(c.justificacion_modalidad, '') not ilike '%profesionales%'
 ), checked as (

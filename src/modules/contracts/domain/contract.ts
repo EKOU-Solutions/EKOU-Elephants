@@ -56,7 +56,8 @@ export interface ContractRecord {
   provisional: boolean;
   buyer: { name: string; taxId: string | null };
   supplier: Supplier;
-  location: { municipality: Place; department: Place };
+  /** `municipality` is null when the contract is known only at its department (TASK-11). */
+  location: { municipality: Place | null; department: Place };
   dates: {
     /** ISO dates. */
     signed: string;

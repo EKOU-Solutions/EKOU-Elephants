@@ -12,6 +12,8 @@ import {
   loadYear,
   mapYearOf,
   placeAddress,
+  requestedPages,
+  useContractListing,
   type YearLoad,
 } from '../../../src/modules/mapa/ui/MapScreen';
 import {
@@ -58,6 +60,8 @@ export function MapIsland({
   );
   const pageAnio = page.data.departments.anio;
   const [hydrated, setHydrated] = useState(false);
+  const [pages, setPages] = useState(1);
+  const [visit, setVisit] = useState(0);
   const [route, setRoute] = useState(initialRoute);
   // The map on screen: the page's until the whole country is read, then the country with the year's counts.
   const [shown, setShown] = useState<PreparedMap>(page);
@@ -121,7 +125,7 @@ export function MapIsland({
       setShown(all);
       return true;
     }
-    if (!years.current.has(a)) setYearLoad({ anio: a, status: 'loading' });
+    if (!years.current.has(a) && shown.data.departments.anio !== a) setYearLoad({ anio: a, status: 'loading' });
     try {
       const counts = await loadCounts(a);
       if (wanted.current !== a) return true;
@@ -139,6 +143,7 @@ export function MapIsland({
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, on hydration
   useEffect(() => {
     setHydrated(true);
+    setPages(requestedPages(window.location.search));
     // A link with `?anio=`: the static page shows the default year, the address asks for another.
     const asked = parseAnio(window.location.search);
     if (asked !== undefined) setAnio(asked);
@@ -187,6 +192,7 @@ export function MapIsland({
     const path = placeAddress(next, anio);
     if (path !== window.location.pathname + window.location.search)
       window.history.pushState(null, '', path);
+    setPages(1);
     setRoute(next);
     setInvalidYear(undefined);
   };
@@ -194,6 +200,7 @@ export function MapIsland({
   // Another year is one more history entry: Back returns to the year before.
   const changeAnio = (next: number) => {
     window.history.pushState(null, '', placeAddress(route, next));
+    setPages(1);
     setAnio(String(next));
     setInvalidYear(undefined);
   };
@@ -201,6 +208,9 @@ export function MapIsland({
   useEffect(() => {
     const onPop = () => {
       void ensure(wanted.current);
+      setPages(requestedPages(window.location.search));
+      setVisit((n) => n + 1);
+      setInvalidYear(undefined);
       setRoute(parseRoute(window.location.pathname));
       setAnio(parseAnio(window.location.search));
     };
@@ -238,6 +248,9 @@ export function MapIsland({
       }
     : undefined;
 
+  const listing = useContractListing(
+    route, hydrated ? shown : undefined, mapYear, navigate, pages, setPages, visit,
+  );
   // Only while the page's own map is on screen: after that the country is already read.
   const intent = () => {
     if (shown === page) void ensure(wanted.current);
@@ -251,6 +264,7 @@ export function MapIsland({
       onFocusCapture={intent}
     >
       <MapPage
+        listing={listing}
         state={state}
         year={mapYear}
         onRetryYear={retryYear}

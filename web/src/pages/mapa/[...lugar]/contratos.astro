@@ -1,0 +1,19 @@
+---
+import '../../../../../src/styles/global.css';
+import { MapScreen } from '../../../../../src/modules/mapa/ui/MapScreen';
+import { parseRoute } from '../../../../../src/modules/mapa/ui/mapModel';
+
+export const prerender = false;
+if (parseRoute(Astro.url.pathname).view === 'invalid') return new Response(null, {status:404});
+---
+<!doctype html>
+<html lang="es-CO">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Contratos del mapa · EKOU Elephants</title>
+  </head>
+  <body>
+    <div id="root"><MapScreen client:only="react"><p slot="fallback">Cargando los contratos…</p></MapScreen></div>
+  </body>
+</html>

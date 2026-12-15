@@ -169,10 +169,13 @@ def contract_detail(row: dict[str, Any]) -> dict[str, Any]:
         "buyer": {"name": row["buyer_name"], "taxId": row["buyer_tax_id"]},
         "supplier": _supplier(row),
         "location": {
+            # Null: known only at its department (TASK-11).
             "municipality": {
                 "code": row["municipality_code"],
                 "name": nombre_visible(row["municipality_name"]),
-            },
+            }
+            if row["municipality_code"]
+            else None,
             "department": {
                 "code": row["department_code"],
                 "name": nombre_visible(row["department_name"]),
