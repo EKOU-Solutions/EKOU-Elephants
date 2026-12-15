@@ -1,0 +1,31 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--el-space-8);
+  min-width: 0;
+  font-size: var(--el-size-small);
+}
+
+.rows {
+  list-style: none;
+  padding: 0;
+  font-size: var(--el-size-body);
+}
+
+.note {
+  color: var(--el-color-text-muted);
+}
+
+.list > button,
+.list > a {
+  font-size: var(--el-size-body);
+  text-align: center;
+}
+
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

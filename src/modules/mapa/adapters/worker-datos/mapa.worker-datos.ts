@@ -213,7 +213,15 @@ const gastoPublico = z
     cuentasPorPagar: desglose.nullable(),
   })
   .strict();
-const contratado = z.object({ valor: pesos.nullable(), contratos: conteo }).strict();
+// `contratosSoloDepartamento`: only Bogotá (TASK-11); never more than `contratos`.
+const contratado = z
+  .object({
+    valor: pesos.nullable(),
+    contratos: conteo,
+    contratosSoloDepartamento: conteo.optional(),
+  })
+  .strict()
+  .refine((c) => (c.contratosSoloDepartamento ?? 0) <= c.contratos);
 
 const esquemaResumen = z
   .object({

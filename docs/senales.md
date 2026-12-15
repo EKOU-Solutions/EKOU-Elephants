@@ -61,7 +61,9 @@ Para la página de metodología se puede usar esta frase con las cifras del cort
 
 Los cuatro datos salen de la respuesta nacional de departamentos. X es `contratosEnMunicipios`, Y es `senales.obras`, Z es `senales.evaluables` y N es `senales.conSenal`. El total de contratos de la ventana es `contratos` e incluye también los ubicados solo en un departamento y los que no tienen ubicación. Para hablar de toda la ingesta hay que medir por separado los contratos únicos procesados antes del filtro de fechas. Las filas crudas pueden contener duplicados.
 
-La ficha sigue siendo útil para consultar objeto, partes, valor y fechas aunque falten señales. Por eso se conserva cada ficha que respalda el mapa municipal y solo se añade el bloque de señales a las obras incluidas. El corte toma el año en curso y los cinco anteriores, excluye cancelados y registros anteriores a la firma, exige fecha efectiva hasta el cierre del mes y ubicación municipal de confianza media o superior en DIVIPOLA. Entre ellos revisamos los clasificados como obra que declaran tipo «Obra» y cuya justificación no menciona profesionales.
+Las listas y las fichas incluyen los contratos que podemos ubicar en un municipio o, al menos, en un departamento. El corte toma el año en curso y los cinco anteriores. Excluye contratos cancelados, registros anteriores a la firma y fechas efectivas de firma posteriores al cierre del mes.
+
+Para calcular señales exigimos además una ubicación municipal de confianza media o superior en DIVIPOLA. Entre esos contratos revisamos los clasificados como obra que declaran tipo «Obra» y cuya justificación no menciona profesionales. Si solo conocemos el departamento, la ficha permite consultar objeto, partes, valor y fechas. Ese contrato queda fuera del cálculo de señales, incluso si aparece en la lista de Bogotá.
 
 ## ¿Dónde se calcula y cómo se comprueba?
 

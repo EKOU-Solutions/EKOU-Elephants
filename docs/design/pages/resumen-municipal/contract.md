@@ -79,6 +79,7 @@ interface Etapas {
 interface Contratado {
   valor: number | null;                 // COP, contracts signed in `anio` located here (reliable values only). null = none reliable
   contratos: number;                    // number of contracts located here and signed in `anio`
+  contratosSoloDepartamento?: number;   // only Bogotá 11001: how many of `contratos` are registered only as Bogotá, D.C. (department 11). See below
 }
 
 interface FuenteResumen {
@@ -99,6 +100,7 @@ Rules the API guarantees (and dbt tests check):
 - `rubros`/`total` are vigencia 1 (actual); `reservas` is vigencia 2; `cuentasPorPagar` is vigencia 3. **The three are shown, never merged by the API** (decision 2026-11-22: leaving them out hides money that is going out). The UI presents them as separate lines; any grand total is computed in the UI from the three `total`s.
 - `recibido` and spending are independent: `recibido: null` with spending present is valid.
 - 2021 and 2022: `gastoPublico` is always `null` (CUIPO coverage starts 2023); `contratado` can exist.
+- **Bogotá (11001), TASK-11 (Jouler, 2026-12-06):** Bogotá is the only municipality of department 11, so its `contratado` counts the same contracts as its contract list: the ones located in 11001 plus those registered only as Bogotá, D.C. (department 11, no municipality). `contratos` equals the list `total` and `contratosSoloDepartamento` its `totalSinMunicipio`; `valor` sums the same contracts (it equals the department 11 summary). The field is absent in every other municipality. The UI shows the total and the note «incluye {n} registrados solo como Bogotá, D.C.». Measured with cut 2026-12: 2026 = 215.027 (20.981 only department), 2025 = 251.257 (23.037); the six years match the lists. Gold `resumen_municipal` builds it from `resumen_departamento`; a pipeline test checks it against `contract_detail`.
 
 ### `GET /api/mapa/departamentos/:codigo/resumen?anio=2025`: same for a department
 

@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contratos del municipio · bocetos</title>
+<link rel="stylesheet" href="../../guide/tokens.css">
+<style>
+  body { margin: 0; padding: var(--el-space-24) var(--el-space-16) var(--el-space-48); background: var(--el-color-surface-subtle); color: var(--el-color-text); font: var(--el-size-body)/var(--el-line-body) var(--el-font-ui); }
+  h1 { font-size: var(--el-size-section); margin: 0 0 var(--el-space-4); }
+  .nota { color: var(--el-color-text-muted); max-width: 80ch; margin: 0 0 var(--el-space-16); font-size: var(--el-size-small); }
+  .viaje { max-width: 80ch; font-size: var(--el-size-small); margin: 0 0 var(--el-space-24); padding-left: var(--el-space-24); }
+  .fila { display: flex; gap: var(--el-space-24); flex-wrap: wrap; align-items: flex-start; }
+  .opcion { width: 390px; }
+  .opcion > h2 { font-size: var(--el-size-body); margin: 0 0 var(--el-space-8); }
+  .rec { border: var(--el-rule-strong) solid var(--el-color-line-strong); font-size: 12px; padding: 0 var(--el-space-8); margin-left: var(--el-space-8); white-space: nowrap; }
+  .marco { width: 390px; box-sizing: border-box; border: var(--el-rule-strong) solid var(--el-color-text-muted); background: var(--el-color-surface); margin-bottom: var(--el-space-8); }
+  .marco.ancho { width: 100%; max-width: 1232px; display: flex; min-height: 560px; }
+  .cap { font-size: 12px; color: var(--el-color-text-muted); margin: var(--el-space-16) 0 var(--el-space-4); }
+  .mapa { height: 40px; background: var(--el-color-line); font-size: 12px; color: var(--el-color-text-muted); padding: var(--el-space-4) var(--el-space-8); box-sizing: border-box; }
+  .hoja { border-top: var(--el-rule-strong) solid var(--el-color-line-strong); padding: var(--el-space-12) var(--el-space-16) var(--el-space-16); }
+  .borde { width: 40px; height: 4px; background: var(--el-color-text-muted); margin: 0 auto var(--el-space-12); }
+  .rot { font-size: 12px; color: var(--el-color-text-muted); margin: 0; }
+  .h1 { font-size: var(--el-size-title-mobile); font-weight: var(--el-weight-heading); line-height: var(--el-line-heading); margin: 0 0 var(--el-space-8); }
+  .h2 { font-size: var(--el-size-subsection); font-weight: var(--el-weight-heading); line-height: var(--el-line-heading); margin: var(--el-space-16) 0 var(--el-space-4); }
+  .sel { display: inline-block; border: var(--el-rule) solid var(--el-color-control-border); min-height: 44px; box-sizing: border-box; padding: 10px var(--el-space-12); font-size: var(--el-size-small); }
+  .volver { display: inline-block; border: var(--el-rule) solid var(--el-color-control-border); min-height: 44px; box-sizing: border-box; padding: 10px var(--el-space-12); font-size: var(--el-size-small); margin-bottom: var(--el-space-8); }
+  .peq { font-size: var(--el-size-small); color: var(--el-color-text-muted); margin: var(--el-space-4) 0; }
+  .elide { color: var(--el-color-text-muted); font-size: var(--el-size-small); border-top: var(--el-rule) dashed var(--el-color-line); border-bottom: var(--el-rule) dashed var(--el-color-line); padding: var(--el-space-8) 0; margin: var(--el-space-8) 0; text-align: center; }
+  .cont { font-size: var(--el-size-small); margin: var(--el-space-8) 0; padding-top: var(--el-space-8); border-top: var(--el-rule) solid var(--el-color-line); }
+  .cont b { font-size: var(--el-size-section); font-variant-numeric: var(--el-numbers); }
+  /* Fila de contrato, apilada (A y B) */
+  .c { display: block; border-top: var(--el-rule) solid var(--el-color-line); padding: var(--el-space-12) 0; min-height: 44px; color: inherit; text-decoration: none; }
+  .c .v { display: flex; justify-content: space-between; gap: var(--el-space-8); align-items: baseline; }
+  .c .v b { font-size: var(--el-size-subsection); font-variant-numeric: var(--el-numbers); white-space: nowrap; }
+  .c { position: relative; padding-right: var(--el-space-24); }
+  .c::after { content: "›"; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: var(--el-size-section); color: var(--el-color-text-muted); }
+  .c.ph::after { content: none; }
+  .c .v span { font-size: 12px; color: var(--el-color-text-muted); white-space: nowrap; }
+  .c .o { margin: var(--el-space-4) 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .c .e { margin: var(--el-space-4) 0 0; font-size: var(--el-size-small); color: var(--el-color-text-muted); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .c.ph .o, .c.ph .e, .c.ph .v b { background: var(--el-color-line); color: transparent; border-radius: 2px; }
+  .c.ph .v b { width: 120px; display: inline-block; }
+  .c.ph .o { height: 3em; }
+  .btn { display: block; border: var(--el-rule) solid var(--el-color-line-strong); padding: var(--el-space-12); text-align: center; min-height: 44px; box-sizing: border-box; margin-top: var(--el-space-12); font-weight: var(--el-weight-emphasis); }
+  .btn.sec { border-color: var(--el-color-control-border); font-weight: var(--el-weight-body); }
+  .fuente { font-size: 12px; color: var(--el-color-text-muted); margin: var(--el-space-12) 0 0; padding-top: var(--el-space-8); border-top: var(--el-rule) solid var(--el-color-line); }
+  /* Tabla (C) */
+  table { width: 100%; border-collapse: collapse; font-size: var(--el-size-small); }
+  th { text-align: left; font-size: 12px; color: var(--el-color-text-muted); font-weight: var(--el-weight-emphasis); border-bottom: var(--el-rule-strong) solid var(--el-color-line-strong); padding: var(--el-space-4); }
+  td { border-bottom: var(--el-rule) solid var(--el-color-line); padding: var(--el-space-8) var(--el-space-4); vertical-align: top; }
+  td.n { text-align: right; font-variant-numeric: var(--el-numbers); font-weight: var(--el-weight-emphasis); white-space: nowrap; }
+  td small { display: block; color: var(--el-color-text-muted); font-size: 12px; margin-top: 2px; }
+  .pag { display: flex; justify-content: space-between; align-items: center; gap: var(--el-space-8); margin-top: var(--el-space-12); font-size: var(--el-size-small); }
+  .pag span.b { border: var(--el-rule) solid var(--el-color-control-border); padding: 10px var(--el-space-12); min-height: 44px; box-sizing: border-box; }
+  .pag span.off { color: var(--el-color-disabled-text); border-style: dashed; }
+  /* Estados */
+  .aviso { border-left: 4px solid var(--el-color-text-muted); background: var(--el-color-surface-subtle); padding: var(--el-space-8) var(--el-space-12); font-size: var(--el-size-small); margin: var(--el-space-8) 0; }
+  .trama { background: repeating-linear-gradient(45deg, var(--el-color-unknown-surface) 0 6px, var(--el-color-line) 6px 8px); padding: var(--el-space-12); font-size: var(--el-size-small); }
+  ol.orden { font-size: var(--el-size-small); padding-left: 20px; margin: var(--el-space-8) 0; }
+  .fav { font-size: var(--el-size-small); margin: var(--el-space-4) 0; }
+  .comp { font-size: var(--el-size-small); }
+  .comp td { padding: var(--el-space-8); }
+  .ancho .mapa2 { flex: 1; background: var(--el-color-line); padding: var(--el-space-16); font-size: var(--el-size-small); color: var(--el-color-text-muted); }
+  .ancho .panel { width: 400px; border-left: var(--el-rule-strong) solid var(--el-color-line-strong); padding: var(--el-space-16); box-sizing: border-box; }
+  section.bloque { max-width: 1232px; margin-top: var(--el-space-32); }
+  section.bloque h2 { font-size: var(--el-size-subsection); margin: 0 0 var(--el-space-8); }
+</style>
+</head>
+<body>
+<h1>Contratos del municipio · tres composiciones</h1>
+<p class="nota">TASK-11. Baja fidelidad, 390 px, escala de grises con los tokens de la guía, textos y cifras reales de <a href="data.md">data.md</a> (corte 2026-12, consultado el 2026-12-05). Las cajas grises lisas son filas cuyo texto real no está en la muestra. La lista vive en la ficha del municipio del mapa, debajo de «Contratos firmados (SECOP)» (fila 8 del <a href="../resumen-municipal/spec.md">resumen municipal</a>) y la gobierna el selector de año. Elegido: <strong>A · Los 3 más grandes, y la lista en su propia vista</strong> (Jouler, 2026-12-05), con la vista propia <code>/mapa/&lt;código&gt;/contratos</code> dentro de la ficha, los objetos en MAYÚSCULAS pasados a minúscula con la primera en mayúscula (solo si el texto entero viene en mayúsculas; el detalle conserva el original) y los valores nulos o no confiables al final de la lista. Especificación: <a href="spec.md">spec.md</a>.</p>
+
+<p class="nota"><strong>Recorrido.</strong> Quién llega: alguien en el celular que abre un enlace compartido por WhatsApp a <code>/mapa/23678</code> (San Carlos) y ve la ficha a media altura.</p>
+<ol class="viaje">
+  <li>Ve el número de contratos firmados en el año y se pregunta «¿en qué?, ¿quién los firmó?».</li>
+  <li>Ve los más grandes primero: cuánto, para qué, qué entidad, cuándo.</li>
+  <li>Toca uno y abre su detalle (<code>/contratos/&lt;id&gt;</code>) para ver las señales y la fuente.</li>
+  <li>Vuelve a la lista donde estaba, o cambia de año y compara. Si le interesa, comparte el enlace de la lista.</li>
+</ol>
+
+<div class="fila">
+
+<!-- A -->
+<section class="opcion">
+<h2>A · Los 3 más grandes, y la lista en su propia vista <span class="rec">★ recomendada · elegida 2026-12-05</span></h2>
+<p class="cap">A1 · Ficha completa de San Carlos 2026, sección de contratos (vista previa)</p>
+<div class="marco">
+  <div class="mapa">mapa (detrás)</div>
+  <div class="hoja">
+    <div class="borde"></div>
+    <p class="rot">Córdoba · DANE 23678</p>
+    <p class="h1">San Carlos</p>
+    <span class="sel">Año: 2026</span>
+    <div class="elide">… resumen municipal: recibido, rubros, etapas (filas 2 a 7) …</div>
+    <p class="h2">Contratos firmados en 2026</p>
+    <div class="cont"><b>120</b> contratos · $[valor de la fila 8] M<br><span class="peq">Es lo prometido en contratos, no lo gastado.</span></div>
+    <p class="peq">Los 3 de mayor valor:</p>
+    <a class="c"><div class="v"><b>$1.424 millones</b><span>7 abr 2026</span></div><p class="o">Reconstruccion y reforzamiento estructural a bloque de aulas existentes en la institucion…</p><p class="e">ALCALDÍA MUNICIPIO DE SAN CARLOS</p></a>
+    <a class="c"><div class="v"><b>$984 millones</b><span>9 ene 2026</span></div><p class="o">Prestar los servicios de educación inicial en el marco de la atención integral a la primer…</p><p class="e">ICBF REGIONAL CORDOBA</p></a>
+    <a class="c"><div class="v"><b>$647 millones</b><span>4 nov 2026</span></div><p class="o">Convenio interadministrativo para el fortalecimiento institucional de los gastos operacion…</p><p class="e">DEPARTAMENTO DE CORDOBA</p></a>
+    <span class="btn">Ver los 120 contratos de 2026</span>
+    <p class="fuente">Fuente: SECOP I y II · corte de diciembre de 2026 · valor actual de cada contrato</p>
+  </div>
+</div>
+<p class="cap">A2 · Vista de la lista, Pasto 2026 (lista enorme) · <code>/mapa/52001/contratos?anio=2026</code></p>
+<div class="marco">
+  <div class="hoja">
+    <div class="borde"></div>
+    <span class="volver">← Pasto</span>
+    <p class="rot">Nariño · DANE 52001</p>
+    <p class="h1">Contratos firmados en 2026 en Pasto</p>
+    <span class="sel">Año: 2026</span>
+    <p class="peq"><strong>7.605 contratos</strong>, del mayor al menor valor.<br>Es lo prometido en contratos, no lo gastado.</p>
+    <a class="c"><div class="v"><b>$300.302 millones</b><span>[fecha]</span></div><p class="o">Mantenimiento; rehabilitación y servicio de operación del túnel daza…</p><p class="e">INVIAS</p></a>
+    <a class="c ph"><div class="v"><b>·</b><span>&nbsp;</span></div><p class="o">·</p><p class="e">·</p></a>
+    <a class="c ph"><div class="v"><b>·</b><span>&nbsp;</span></div><p class="o">·</p><p class="e">·</p></a>
+    <div class="elide">… filas 4 a 50 …</div>
+    <p class="peq">Mostrando 50 de 7.605</p>
+    <span class="btn">Ver 50 más</span>
+    <p class="cap">Al final de la lista (última página): valor $0 real y valor nulo</p>
+    <a class="c"><div class="v"><b>$0</b><span>[fecha]</span></div><p class="o">[objeto]</p><p class="e">SECOP lo registra por $0 · [entidad]</p></a>
+    <a class="c"><div class="v"><b>Valor sin confirmar</b><span>[fecha]</span></div><p class="o">[objeto]</p><p class="e">[entidad]</p></a>
+    <p class="peq">Fin de la lista: 7.605 de 7.605.</p>
+    <p class="peq">Los contratos sin valor confirmado van al final de la lista.</p>
+    <p class="fuente">Fuente: SECOP I y II · corte de diciembre de 2026 · valor actual de cada contrato</p>
+  </div>
+</div>
+<ol class="orden"><li>Cuántos contratos hay (el contador de la fila 8, ya aprobado)</li><li>El valor del más grande: la cifra que se lee primero en cada fila</li><li>Para qué fue y quién lo firmó; luego, «Ver los 120»</li></ol>
+<p class="fav"><b>Comportamiento:</b> tocar una fila abre <code>/contratos/&lt;id&gt;</code>. «Ver los 120 contratos» cambia el cuerpo de la ficha completa a la vista de la lista, con su URL <code>/mapa/23678/contratos?anio=2026</code> (entrada en el historial; el foco va al <code>h1</code>). «Ver 50 más» suma la página siguiente debajo, sin mover el foco del final de la lista, y anuncia «Mostrando 100 de 7.605». «← San Carlos» o Atrás vuelven al resumen en la sección de contratos. Del detalle, Atrás restaura la lista con las páginas cargadas y su posición; el «← San Carlos» del detalle lleva a la URL de la lista (el año sale de la fecha de firma). Cambiar de año en la lista recarga desde el contrato 1. Un enlace compartido abre los primeros 50.</p>
+<p class="fav"><b>Favorece:</b> la ficha sigue corta (3 filas, no 50); los más grandes se ven sin un toque más, que es para lo que sirve la lista (data.md); la lista tiene dirección propia, así que se comparte, se cita y el detalle tiene a dónde volver.</p>
+<p class="fav"><b>Sacrifica:</b> un toque más para ver más de 3; una vista nueva dentro de la ficha (estado y URL nuevos en el mapa); «Ver 50 más» no lleva a la mitad de Bogotá (4.565 páginas): nadie llega a los contratos pequeños, y se dice.</p>
+<p class="fav"><b>Apuesta fuerte:</b> la vista previa «Los 3 de mayor valor» con la cifra como ancla de cada fila: en Pasto, $300.302 millones del túnel de Daza es lo primero que se ve y lo que se comparte. Lo demás, sobrio.</p>
+</section>
+
+<!-- B -->
+<section class="opcion">
+<h2>B · Toda la lista dentro del resumen</h2>
+<p class="cap">B1 · Ficha completa de San Carlos 2026</p>
+<div class="marco">
+  <div class="mapa">mapa (detrás)</div>
+  <div class="hoja">
+    <div class="borde"></div>
+    <p class="rot">Córdoba · DANE 23678</p>
+    <p class="h1">San Carlos</p>
+    <span class="sel">Año: 2026</span>
+    <div class="elide">… resumen municipal (filas 2 a 7) …</div>
+    <p class="h2">120 contratos firmados en 2026</p>
+    <p class="peq">Del mayor al menor valor · Es lo prometido en contratos, no lo gastado.</p>
+    <a class="c"><div class="v"><b>$1.424 millones</b><span>7 abr 2026</span></div><p class="o">Reconstruccion y reforzamiento estructural a bloque de aulas existentes en la institucion…</p><p class="e">ALCALDÍA MUNICIPIO DE SAN CARLOS</p></a>
+    <a class="c"><div class="v"><b>$984 millones</b><span>9 ene 2026</span></div><p class="o">Prestar los servicios de educación inicial en el marco de la atención integral a la primer…</p><p class="e">ICBF REGIONAL CORDOBA</p></a>
+    <a class="c"><div class="v"><b>$647 millones</b><span>4 nov 2026</span></div><p class="o">Convenio interadministrativo para el fortalecimiento institucional de los gastos operacion…</p><p class="e">DEPARTAMENTO DE CORDOBA</p></a>
+    <div class="elide">… filas 4 a 10 …</div>
+    <span class="btn sec">Ver más (11 a 50 de 120)</span>
+    <div class="elide">… después: «Ver 50 más (51 a 100)», «Ver los últimos 20» …</div>
+    <a class="c"><div class="v"><b>$6 millones</b><span>[fecha]</span></div><p class="o">Prestacion de servicios de apoyo para el fortalecimiento cul…</p><p class="e">[entidad]</p></a>
+    <p class="peq">Fin de la lista: 120 de 120.</p>
+    <div class="elide">… fila 9: fuentes y fechas del resumen …</div>
+  </div>
+</div>
+<ol class="orden"><li>Título con el conteo: «120 contratos firmados en 2026»</li><li>Las filas, cifra primero</li><li>«Ver más» al pie, que crece dentro de la ficha</li></ol>
+<p class="fav"><b>Comportamiento:</b> las 10 primeras filas aparecen con el resumen; «Ver más (11 a 50)» muestra el resto de la página 1 sin pedir nada; desde ahí cada «Ver 50 más» pide una página. Tocar una fila abre el detalle. La URL no cambia (<code>/mapa/23678?anio=2026</code>). Volver con Atrás depende de que el navegador restaure la ficha completa, las páginas y el desplazamiento; el «← San Carlos» del detalle cae en la ficha media, arriba.</p>
+<p class="fav"><b>Favorece:</b> cero navegación nueva; todo está en un solo desplazamiento, junto a la cifra del resumen que la explica.</p>
+<p class="fav"><b>Sacrifica:</b> la ficha se vuelve muy larga y la fila 9 (fuentes) queda enterrada bajo la lista; la lista no se puede compartir ni citar; volver del detalle es frágil (se pierde el lugar). En Pasto o Bogotá la ficha es una lista infinita.</p>
+<p class="fav"><b>Apuesta fuerte:</b> la continuidad: el resumen termina y la lista empieza sin cambiar de lugar.</p>
+</section>
+
+<!-- C -->
+<section class="opcion">
+<h2>C · Tabla con páginas numeradas</h2>
+<p class="cap">C1 · Vista de la lista, Bogotá 2025 · <code>/mapa/11001/contratos?anio=2025&amp;pagina=1</code></p>
+<div class="marco">
+  <div class="hoja">
+    <div class="borde"></div>
+    <span class="volver">← Bogotá, D.C.</span>
+    <p class="h1">Contratos firmados en 2025</p>
+    <span class="sel">Año: 2025</span>
+    <p class="peq"><strong>228.220 contratos</strong> · 1 a 50, del mayor al menor valor</p>
+    <table>
+      <thead><tr><th scope="col">Contrato</th><th scope="col" style="text-align:right">Valor (M)</th></tr></thead>
+      <tbody>
+        <tr><td>[objeto, 2 líneas]<small>[entidad] · [fecha]</small></td><td class="n">[valor]</td></tr>
+        <tr><td>[objeto, 2 líneas]<small>[entidad] · [fecha]</small></td><td class="n">[valor]</td></tr>
+        <tr><td>[objeto, 2 líneas]<small>[entidad] · [fecha]</small></td><td class="n">[valor]</td></tr>
+      </tbody>
+    </table>
+    <div class="elide">… filas 4 a 50 …</div>
+    <div class="pag"><span class="b off">← Anteriores</span><span>Página 1 de 4.565</span><span class="b">Siguientes →</span></div>
+    <p class="fuente">Fuente: SECOP I y II · corte de diciembre de 2026 · valor actual</p>
+  </div>
+</div>
+<p class="cap">C2 · San Carlos 2026, página 1 de 3</p>
+<div class="marco">
+  <div class="hoja">
+    <table>
+      <thead><tr><th scope="col">Contrato</th><th scope="col" style="text-align:right">Valor (M)</th></tr></thead>
+      <tbody>
+        <tr><td>Reconstruccion y reforzamiento estructural a bloque de aulas…<small>ALCALDÍA MUNICIPIO DE SAN CARLOS · 7 abr 2026</small></td><td class="n">$1.424 M</td></tr>
+        <tr><td>Prestar los servicios de educación inicial en el marco de…<small>ICBF REGIONAL CORDOBA · 9 ene 2026</small></td><td class="n">$984 M</td></tr>
+        <tr><td>Convenio interadministrativo para el fortalecimiento…<small>DEPARTAMENTO DE CORDOBA · 4 nov 2026</small></td><td class="n">$647 M</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+<ol class="orden"><li>Cuántos contratos y qué rango se ve (1 a 50)</li><li>La columna de valores, alineada a la derecha: se comparan de un vistazo</li><li>El objeto y, debajo, entidad y fecha</li></ol>
+<p class="fav"><b>Comportamiento:</b> se entra igual que en A (botón bajo la fila 8). Cada fila es un enlace al detalle. «Siguientes» cambia la página entera, sube al inicio de la tabla y lleva el foco al texto «51 a 100»; la URL guarda <code>pagina=2</code>, así que Atrás, el «volver» del detalle y un enlace compartido caen exactamente en la misma página.</p>
+<p class="fav"><b>Favorece:</b> a quien verifica (periodistas): cifras alineadas para comparar, posición exacta citable («página 3»), volver siempre funciona.</p>
+<p class="fav"><b>Sacrifica:</b> en el celular la tabla deja poco ancho al objeto (≈ 270 px) y obliga a pensar en páginas; «Página 1 de 4.565» no le dice nada al público general; el valor pierde fuerza al quedar como columna.</p>
+<p class="fav"><b>Apuesta fuerte:</b> la columna de valores alineada: la escala (de $6 M a $300.302 M) se ve por la longitud de la cifra.</p>
+</section>
+
+</div>
+
+<section class="bloque">
+<h2>Estados de la opción A (390 px)</h2>
+<div class="fila">
+  <div>
+    <p class="cap">Vacío · Municipio sin contratos ese año (<code>total: 0</code>)</p>
+    <div class="marco"><div class="hoja">
+      <span class="sel">Año: 2021</span>
+      <p class="h2" style="margin-top:var(--el-space-12)">Contratos firmados en 2021</p>
+      <div class="trama"><strong>0 contratos</strong><br>No encontramos contratos firmados en 2021 y ubicados con certeza en San Carlos. Cambia el año arriba para ver otro.</div>
+      <p class="fuente">Fuente: SECOP I y II · corte de diciembre de 2026</p>
+    </div></div>
+  </div>
+  <div>
+    <p class="cap">Carga · al llegar o al cambiar de año</p>
+    <div class="marco"><div class="hoja">
+      <p class="h2" style="margin-top:0">Contratos firmados en 2026</p>
+      <p class="peq" role="status">Cargando los contratos de 2026…</p>
+      <a class="c ph"><div class="v"><b>·</b><span>&nbsp;</span></div><p class="o">·</p><p class="e">·</p></a>
+      <a class="c ph"><div class="v"><b>·</b><span>&nbsp;</span></div><p class="o">·</p><p class="e">·</p></a>
+      <a class="c ph"><div class="v"><b>·</b><span>&nbsp;</span></div><p class="o">·</p><p class="e">·</p></a>
+    </div></div>
+  </div>
+  <div>
+    <p class="cap">Error · red, 5xx o <code>corte_no_disponible</code></p>
+    <div class="marco"><div class="hoja">
+      <p class="h2" style="margin-top:0">Contratos firmados en 2026</p>
+      <div class="aviso">No pudimos cargar los contratos. El resto de la ficha sigue disponible.</div>
+      <span class="btn">Intentar de nuevo</span>
+      <p class="cap">Si falla «Ver 50 más»: las filas cargadas se quedan y el aviso va al pie</p>
+      <div class="aviso">No pudimos cargar los siguientes 50.</div>
+      <span class="btn sec">Intentar de nuevo</span>
+    </div></div>
+  </div>
+</div>
+</section>
+
+<section class="bloque">
+<h2>Mayúsculas, entidades y cifras (pregunta para Jouler)</h2>
+<table class="comp" style="max-width:1232px;background:var(--el-color-surface)">
+  <thead><tr><th scope="col">Caso</th><th scope="col">Como llega (fuente)</th><th scope="col">Propuesta en la fila</th></tr></thead>
+  <tbody>
+    <tr><td>Objeto en MAYÚSCULAS (54 %)</td><td>RECONSTRUCCIoN Y REFORZAMIENTO ESTRUCTURAL A BLOQUE DE AULAS EXISTENTES EN LA INSTITUCIoN…</td><td>Reconstruccion y reforzamiento estructural a bloque de aulas existentes en la institucion…<br><small>Solo si el texto entero viene en mayúsculas: minúsculas con la primera en mayúscula. La tilde rota queda como «o» sin tilde (se lee como error de digitación, no como grito). Costo: siglas y nombres propios pierden su forma («túnel daza», «icbf»). El detalle muestra el texto tal cual, con «Texto tal como aparece en SECOP». <strong>¿Se acepta?</strong> Alternativas: dejarlo tal cual, o además reparar las tildes rotas más comunes (-CIoN → -ción, -IA → -ía) con una lista corta.</small></td></tr>
+    <tr><td>Saltos de línea (8 %)</td><td>«…OBJETO\nDEL CONTRATO…»</td><td>Se cambian por un espacio; la fila siempre corta a 2 líneas con «…».</td></tr>
+    <tr><td>Entidad con prefijo del departamento</td><td>CÓRDOBA - ALCALDÍA MUNICIPIO DE SAN CARLOS</td><td>ALCALDÍA MUNICIPIO DE SAN CARLOS<br><small>Se quita «CÓRDOBA - » solo si coincide con el departamento de la ficha; el resto queda como llega. La entidad no se pasa a minúsculas (tiene siglas: ICBF, INVIAS); corta a 1 línea. La más larga (166 caracteres, IMDRS Sibaté) también corta a 1 línea.</small></td></tr>
+    <tr><td>Valor</td><td><code>currentCents: 142400000000</code>; de $6 millones a $300.302 millones; máximo $4.205.028 millones</td><td>$1.424 millones · $300.302 millones · $4.205.028 millones<br><small>Un solo formato, con la unidad en cada fila, para que una fila recortada se entienda sola. Siempre en millones, nunca billones en la fila: la escala se compara por la longitud de la cifra. Menos de $1 millón: en pesos ($850.000). $0: «$0» y «SECOP lo registra por $0». Nulo: «Valor sin confirmar», al final.</small></td></tr>
+    <tr><td>Fecha de firma</td><td><code>2026-04-07</code></td><td>7 abr 2026</td></tr>
+  </tbody>
+</table>
+</section>
+
+<section class="bloque">
+<h2>Crítica de elephant-ux (2026-12-05) y qué se hizo</h2>
+<ul class="fav" style="max-width:80ch">
+  <li>Acogido: un solo formato de valor con unidad en cada fila («$300.302 millones»); la frase «Es lo prometido en contratos, no lo gastado» también en la vista de la lista; la entidad conserva las mayúsculas de la fuente al quitar el prefijo (antes mezclaba); cada fila lleva «›» para decir que se toca; fechas desconocidas como «[fecha]», no «2026»; filas de $0 y de valor nulo y «Fin de la lista» al final de A2; selector de año en el estado vacío; «Ver más (11 a 50 de 120)» en B.</li>
+  <li>No acogido: el valor total de la fila 8 queda como marcador porque data.md no lo trae (no se inventa); la cifra alineada a la derecha de C no pasa a A, porque en A el valor abre la fila y se lee primero; el contraste del botón inactivo en oscuro queda para elephant-tester.</li>
+  <li>El «›» es un carácter en el boceto: el catálogo no tiene <code>chevron-right</code> en Icon (habría que sumarlo en la especificación).</li>
+</ul>
+</section>
+
+<section class="bloque">
+<h2>A en escritorio (1280 px): la lista en el panel, el mapa sigue a la vista</h2>
+<div class="marco ancho">
+  <div class="mapa2">Mapa: San Carlos seleccionado (contorno), migas «Colombia › Córdoba › San Carlos», zoom. El mapa no cambia al abrir la lista.</div>
+  <div class="panel">
+    <span class="volver">← San Carlos</span>
+    <p class="rot">Córdoba · DANE 23678</p>
+    <p class="h1">Contratos firmados en 2026 en San Carlos</p>
+    <span class="sel">Año: 2026</span>
+    <p class="peq"><strong>120 contratos</strong>, del mayor al menor valor.<br>Es lo prometido en contratos, no lo gastado.</p>
+    <a class="c"><div class="v"><b>$1.424 millones</b><span>7 abr 2026</span></div><p class="o">Reconstruccion y reforzamiento estructural a bloque de aulas existentes en la institucion…</p><p class="e">ALCALDÍA MUNICIPIO DE SAN CARLOS</p></a>
+    <a class="c"><div class="v"><b>$984 millones</b><span>9 ene 2026</span></div><p class="o">Prestar los servicios de educación inicial en el marco de la atención integral a la primer…</p><p class="e">ICBF REGIONAL CORDOBA</p></a>
+    <a class="c"><div class="v"><b>$647 millones</b><span>4 nov 2026</span></div><p class="o">Convenio interadministrativo para el fortalecimiento institucional de los gastos operacion…</p><p class="e">DEPARTAMENTO DE CORDOBA</p></a>
+    <div class="elide">… filas 4 a 50 · «Ver 50 más» …</div>
+  </div>
+</div>
+<p class="fav" style="max-width:80ch">La composición es la de 390 px dentro del panel fijo de 400 px (decisión del mapa). Lo que cambia: no hay alturas que manejar, el mapa queda al lado mientras se recorre la lista, y la fila muestra foco y paso del puntero con un fondo <code>--el-color-surface-subtle</code> (nada depende de él). Abrir un contrato sale del mapa a <code>/contratos/&lt;id&gt;</code>; con Ctrl/Cmd se abre en otra pestaña porque cada fila es un enlace real.</p>
+</section>
+</body>
+</html>

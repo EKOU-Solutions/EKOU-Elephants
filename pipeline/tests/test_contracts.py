@@ -47,6 +47,7 @@ _ROW = {
     "department_code": "52",
     "department_name": "NARIÑO",
     "signed_on": date(2025, 6, 9),
+    "signed_year": 2025,
     "starts_on": date(2025, 7, 9),
     "ends_on": date(2026, 9, 30),
     "added_days": 273,
@@ -87,6 +88,15 @@ def test_detail_has_the_contract_shape() -> None:
     }
     assert detail["amounts"]["currentCents"] == 6781538313
     assert detail["amounts"]["paidCents"] is None
+
+
+def test_detail_of_a_contract_without_municipality_keeps_its_department() -> None:
+    # TASK-11: a contract known only at its department has a detail, without municipality.
+    row = {**_ROW, "municipality_code": None, "municipality_name": None}
+    assert contract_detail(row)["location"] == {
+        "municipality": None,
+        "department": {"code": "52", "name": "Nariño"},
+    }
 
 
 @pytest.mark.parametrize(
@@ -252,6 +262,13 @@ def test_cli_exports_and_packs(
     out = capsys.readouterr().out.splitlines()
     assert json.loads(out[0])["contracts"] == 2
     assert len(list((tmp_path / "contratos/2026-11").glob("*.ndjson.gz"))) == 2
+    assert (tmp_path / "publicacion/2026-11/contratos-0.tar").exists()
+    # TASK-11: the lists of each municipality, packed for the Release.
+    assert json.loads(out[1])["contracts"] == 2
+    assert (tmp_path / "listas-contratos/2026-11/52001/2025-0.ndjson.gz").exists()
+    assert json.loads(out[1])["department_contracts"] == 2
+    assert (tmp_path / "listas-contratos/2026-11/departamento/52/2025-0.ndjson.gz").exists()
+    assert (tmp_path / "publicacion/2026-11/listas-contratos.tar").exists()
     with tarfile.open(tmp_path / "publicacion/2026-11/contratos-0.tar") as tar:
         assert INDEX in tar.getnames()
     # Only inside the package: a loose JSON of the Release would land beside the map files.
