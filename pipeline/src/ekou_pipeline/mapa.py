@@ -30,6 +30,8 @@ from typing import Any
 import duckdb
 import structlog
 
+from ekou_pipeline.signals import by_place
+
 log = structlog.get_logger(__name__)
 
 GEOMETRIA = "mgn-2025"
@@ -42,6 +44,13 @@ FUENTES: tuple[dict[str, str], ...] = (
         "nombre": "SECOP II – Contratos",
         "entidad": "Colombia Compra Eficiente",
         "url": "https://www.datos.gov.co/d/jbjy-vk9h",
+        "licencia": "CC BY-SA 4.0",
+    },
+    {
+        "id": "p6dx-8zbt",
+        "nombre": "SECOP II – Procesos de contratación",
+        "entidad": "Colombia Compra Eficiente",
+        "url": "https://www.datos.gov.co/d/p6dx-8zbt",
         "licencia": "CC BY-SA 4.0",
     },
     {
@@ -172,6 +181,7 @@ def municipios_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict[st
     ).fetchall():
         if contratos:
             por_anio.setdefault(cod_mpio, {})[str(int(anio))] = int(contratos)
+    signals = by_place(conn)
     return {
         "corte": corte,
         "ventana": {"desde": desde, "hasta": hasta},
@@ -187,6 +197,18 @@ def municipios_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict[st
                     "nombre": nombre_visible(nom_dpto),
                 },
                 "contratosUbicados": None if contratos is None else int(contratos),
+                **(
+                    {
+                        "senales": signals[cod_mpio, None],
+                        "senalesPorAnio": {
+                            str(year): signals[cod_mpio, year]
+                            for year in range(desde, hasta + 1)
+                            if (cod_mpio, year) in signals
+                        },
+                    }
+                    if (cod_mpio, None) in signals
+                    else {}
+                ),
                 "contratosPorAnio": por_anio.get(cod_mpio, {}),
             }
             for (cod_mpio, nom_mpio, tipo, cod_dpto, iso, nom_dpto, _, _, contratos, _) in rows
@@ -213,6 +235,8 @@ def departamentos_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict
         "select distinct cod_dpto, iso_3166_2, nom_dpto from mapa_municipios_corte order by 1"
     ).fetchall()
 
+    signals = by_place(conn)
+
     def cifras(anio: int | None) -> dict[str, Any]:
         por_nivel: dict[tuple[str, str | None], int] = {}
         for nivel, cod_dpto, anio_firma, contratos, *_ in niveles:
@@ -227,6 +251,7 @@ def departamentos_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict
         sin_lugar = total("sin_lugar")
         return {
             "nacional": {
+                **({"senales": signals["", anio]} if ("", anio) in signals else {}),
                 "contratos": en_municipios + solo_departamento + sin_lugar,
                 "contratosEnMunicipios": en_municipios,
                 "contratosSoloDepartamento": solo_departamento,
@@ -235,6 +260,7 @@ def departamentos_del_corte(conn: duckdb.DuckDBPyConnection, corte: str) -> dict
             "departamentos": [
                 {
                     "codigo": cod_dpto,
+                    **({"senales": signals[cod_dpto, anio]} if (cod_dpto, anio) in signals else {}),
                     "contratosEnMunicipios": por_nivel.get(("municipio", cod_dpto), 0),
                     "contratosSoloDepartamento": por_nivel.get(("departamento", cod_dpto), 0),
                 }
@@ -376,6 +402,7 @@ def resumenes_del_corte(
 
     gasto = _gasto_por_territorio(conn)
     contratado = _contratado_por_territorio(conn)
+    signals = by_place(conn)
     nombres = {
         ("municipio", cod): nombre_visible(nombre)
         for cod, nombre in conn.execute(
@@ -396,8 +423,12 @@ def resumenes_del_corte(
         for anio in anios:
             g = gasto.get(clave, {}).get(anio)
             c = contratado.get(clave, {}).get(anio)
-            if g is not None or c is not None:
-                por_anio[str(anio)] = {"gastoPublico": g, "contratado": c}
+            if g is not None or c is not None or (codigo, anio) in signals:
+                por_anio[str(anio)] = {
+                    "gastoPublico": g,
+                    "contratado": c,
+                    **({"senales": signals[codigo, anio]} if (codigo, anio) in signals else {}),
+                }
         if por_anio:
             archivos[f"{_CARPETAS[nivel]}/{codigo}.json"] = {
                 "corte": corte,

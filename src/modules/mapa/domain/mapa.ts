@@ -23,7 +23,39 @@ export interface CorteVigente {
 
 export type TipoMunicipio = 'municipio' | 'area_no_municipalizada' | 'isla';
 
+export interface ResumenSenales {
+  obras: number;
+  evaluables: number;
+  conSenal: number;
+  proveedorUnico: number;
+  aumento45a50: number;
+  aumentoMayor50: number;
+  participacionEvaluable: number;
+  valorEvaluable: number;
+  plazoEvaluable: number;
+  ampliacionPlazo: number;
+  esperados: number;
+  indice: number | null;
+  nivel: 'menos' | 'similar' | 'mas' | 'doble' | null;
+}
+
+const emptySignals: ResumenSenales = {
+  obras: 0,
+  evaluables: 0,
+  conSenal: 0,
+  proveedorUnico: 0,
+  aumento45a50: 0,
+  aumentoMayor50: 0,
+  ampliacionPlazo: 0,
+  participacionEvaluable: 0,
+  valorEvaluable: 0,
+  plazoEvaluable: 0,
+  esperados: 0,
+  indice: null,
+  nivel: null,
+};
 export interface MunicipioDelMapa {
+  senales?: ResumenSenales;
   /** DIVIPOLA 5-digit code, with its leading zero. */
   codigo: string;
   nombre: string;
@@ -50,11 +82,15 @@ export interface MunicipiosDelCorte {
 /** The published file: the window counts plus, per municipality, its counts by signing year. */
 export interface MunicipiosArchivo extends Omit<MunicipiosDelCorte, 'anio'> {
   /** A year without located contracts is absent ("Sin datos" that year), never 0. */
-  municipios: (MunicipioDelMapa & { contratosPorAnio?: Record<string, number> })[];
+  municipios: (MunicipioDelMapa & {
+    senalesPorAnio?: Record<string, ResumenSenales>;
+    contratosPorAnio?: Record<string, number>;
+  })[];
 }
 
 /** Every contract in the window falls in exactly one level. */
 export interface TotalNacional {
+  senales?: ResumenSenales;
   contratos: number;
   /** Located in one municipality (the municipal map). */
   contratosEnMunicipios: number;
@@ -65,6 +101,7 @@ export interface TotalNacional {
 }
 
 export interface DepartamentoDelMapa {
+  senales?: ResumenSenales;
   /** DIVIPOLA 2-digit code. */
   codigo: string;
   iso: string;
@@ -90,7 +127,7 @@ export interface DepartamentosDelAnio {
   nacional: TotalNacional;
   departamentos: Pick<
     DepartamentoDelMapa,
-    'codigo' | 'contratosEnMunicipios' | 'contratosSoloDepartamento'
+    'codigo' | 'senales' | 'contratosEnMunicipios' | 'contratosSoloDepartamento'
   >[];
 }
 
@@ -129,13 +166,15 @@ const conAnios = (anios: number[] | undefined) => (anios ? { anios } : {});
 export function municipiosDe(archivo: MunicipiosArchivo, anio?: number): MunicipiosDelCorte {
   if (anio !== undefined && archivo.municipios.some((m) => !m.contratosPorAnio))
     throw new CorteNoDisponible(`los municipios del corte ${archivo.corte} no traen años`);
+  const fallback = archivo.municipios.some((m) => m.senalesPorAnio) ? emptySignals : undefined;
   return {
     corte: archivo.corte,
     ventana: archivo.ventana,
     ...(anio === undefined ? {} : { anio }),
     ...conAnios(archivo.anios),
-    municipios: archivo.municipios.map(({ contratosPorAnio, ...m }) => ({
+    municipios: archivo.municipios.map(({ contratosPorAnio, senalesPorAnio, senales, ...m }) => ({
       ...m,
+      ...withSignals((anio === undefined ? senales : senalesPorAnio?.[anio]) ?? fallback),
       contratosUbicados:
         anio === undefined ? m.contratosUbicados : (contratosPorAnio?.[String(anio)] ?? null),
     })),
@@ -163,10 +202,17 @@ export function departamentosDe(
       const c = cifras.get(d.codigo);
       if (!c) throw new CorteNoDisponible(`al año ${anio} le falta el departamento ${d.codigo}`);
       return {
-        ...d,
+        codigo: d.codigo,
+        nombre: d.nombre,
+        iso: d.iso,
+        ...withSignals(c.senales),
         contratosEnMunicipios: c.contratosEnMunicipios,
         contratosSoloDepartamento: c.contratosSoloDepartamento,
       };
     }),
   };
+}
+
+function withSignals(senales?: ResumenSenales) {
+  return senales ? { senales } : {};
 }

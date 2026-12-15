@@ -145,6 +145,7 @@ select
 
     proceso_de_compra,
     id_del_proceso,
+    has_award,
     proveedores_invitados,
     respuestas_al_proceso,
     proveedores_unicos_con_respuesta,

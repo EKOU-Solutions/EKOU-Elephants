@@ -751,3 +751,102 @@ def test_contract_detail_never_identifies_a_natural_person(
     )
     assert kinds.get("natural_person") == 0  # there is at least one, and none is identified
     assert kinds.get("company", 0) > 0
+
+
+def test_signal_cut(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from ekou_pipeline.contracts import contract_detail
+    from ekou_pipeline.mapa import (
+        departamentos_del_corte,
+        municipios_del_corte,
+        resumenes_del_corte,
+    )
+    from ekou_pipeline.signals import band
+
+    assert [band(i) for i in (None, 0.79, 0.8, 1.25, 2)] == [
+        None,
+        "menos",
+        "similar",
+        "mas",
+        "doble",
+    ]
+    contracts = FILAS["secop_contratos"].copy()
+    processes = FILAS["secop_procesos"].copy()
+    for i, (amount, days, providers) in enumerate(
+        [
+            ("144999999.99", 52, 2),
+            ("145000000", 53, 1),
+            ("150000000", 52, 1),
+            ("150000000.01", 53, 0),
+            ("160000000", 0, 2),
+            ("160000000", 53, 1),
+        ],
+        start=101,
+    ):
+        ref = f"CO1.BDOS.{i}"
+        contracts.append(
+            {
+                **contracts[0],
+                "id_contrato": f"CO1.PCCNTR.{i}",
+                "proceso_de_compra": ref,
+                "valor_del_contrato": amount,
+                "dias_adicionados": str(days),
+                "fecha_de_fin_del_contrato": "2025-05-27" if days == 52 else "2025-05-28",
+            }
+        )
+        processes.append(
+            {
+                **processes[0],
+                "id_del_portafolio": ref,
+                "id_del_proceso": str(i),
+                "proveedores_unicos_con": str(providers),
+                "duracion": "26",
+                "unidad_de_duracion": "Días",
+                "valor_total_adjudicacion": "0" if i == 105 else "100000000",
+            }
+        )
+    contracts.append({**contracts[-1], "id_contrato": "CO1.PCCNTR.107"})
+    locations = FILAS["secop_ubicaciones"]
+    monkeypatch.setitem(
+        FILAS,
+        "secop_ubicaciones",
+        [*locations, *[{**locations[0], "id_contrato": r["id_contrato"]} for r in contracts[-7:]]],
+    )
+    monkeypatch.setitem(FILAS, "secop_contratos", contracts)
+    monkeypatch.setitem(FILAS, "secop_procesos", processes)
+    _write_bronze(tmp_path)
+    monkeypatch.setenv("EKOU_PSEUDONYM_KEY", "k" * 32)
+    monkeypatch.setenv("EKOU_CUIPO_MIN_MUNICIPIOS", "1")
+    monkeypatch.setenv("EKOU_CUIPO_MIN_DEPARTAMENTOS", "1")
+    assert run_transform(Settings(data_dir=tmp_path), corte=CORTE)
+    with duckdb.connect(str(tmp_path / "ekou.duckdb")) as db:
+        cursor = db.execute(
+            "select * from contract_detail where id like 'CO1.PCCNTR.10_' order by id"
+        )
+        keys = [c[0] for c in cursor.description]
+        records = [
+            contract_detail(dict(zip(keys, row, strict=True)))["signals"]
+            for row in cursor.fetchall()
+        ]
+        assert [(r["participation"], r["value"], r["term"]) for r in records] == [
+            ("multiple", "below", "below"),
+            ("single", "near", "extended"),
+            ("single", "near", "below"),
+            ("missing", "above", "extended"),
+            ("multiple", "missing", "missing"),
+            ("missing", "missing", "missing"),
+            ("missing", "missing", "missing"),
+        ]
+        assert records[1]["initialDays"] == 26 and records[1]["extensionDays"] == 53
+        places = municipios_del_corte(db, CORTE)
+        town = next(m for m in places["municipios"] if m["codigo"] == "05576")
+        annual = town["senalesPorAnio"]["2025"]
+        assert annual["conSenal"] == 3 and annual["ampliacionPlazo"] == 2
+        assert annual["proveedorUnico"] == 2 and annual["evaluables"] == 5
+        departments = departamentos_del_corte(db, CORTE)
+        national = departments["nacional"]["senales"]
+        assert national["indice"] == 1
+        assert national["conSenal"] == sum(
+            m.get("senales", {}).get("conSenal", 0) for m in places["municipios"]
+        )
+        summaries = resumenes_del_corte(db, CORTE, date(2026, 11, 7))
+        assert summaries["resumen/05576.json"]["porAnio"]["2025"]["senales"] == annual

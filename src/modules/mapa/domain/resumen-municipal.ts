@@ -1,5 +1,5 @@
 // Municipal and departmental summary contract (TASK-10): docs/design/pages/resumen-municipal/contract.md.
-import type { Fuente } from './mapa';
+import type { Fuente, ResumenSenales } from './mapa';
 
 export type RubroClave = 'funcionamiento' | 'deuda' | 'inversion';
 export type Etapas = { comprometido: number; obligado: number; pagado: number };
@@ -28,6 +28,7 @@ export type FuenteResumen = Fuente & {
 
 /** What the API answers for one territory and one year. A missing block is null, never zeros. */
 export type ResumenMunicipalDatos = {
+  senales?: ResumenSenales;
   corte: string;
   codigo: string;
   nombre: string;
@@ -45,7 +46,10 @@ export type ResumenDelTerritorio = {
   nombre: string;
   nivel: 'municipio' | 'departamento';
   anios: number[];
-  porAnio: Record<string, { gastoPublico: GastoPublico | null; contratado: Contratado | null }>;
+  porAnio: Record<
+    string,
+    { senales?: ResumenSenales; gastoPublico: GastoPublico | null; contratado: Contratado | null }
+  >;
   fuentes: FuenteResumen[];
 };
 

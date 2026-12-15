@@ -3,7 +3,7 @@
 // Two contracts are real (Pasto and Providencia); of the Bogotá one, the fields named in its comment.
 // Everything under «Sample variants» is derived from them to show a state: it is not a real contract.
 // No natural person is named anywhere: the API never sends their name or document (TASK-08).
-import type { SignalLevel } from '../../../../components/ui/SignalItem/SignalItem';
+
 import type { ContractDetail } from '../../domain/contract';
 
 /** `fechaCorte` of the sample cut, as `/api/mapa/corte` gives it. */
@@ -244,19 +244,41 @@ export const extremeContract: ContractDetail = {
   },
 };
 
-/**
- * PREVIEW of TASK-13, only for Storybook: the API has no signals yet. The two approved examples;
- * their facts come from the real Pasto contract; the levels are examples to show the design, not a result of the methodology.
- */
-export const previewSignals: { title: string; fact: string; level: SignalLevel }[] = [
-  {
-    title: 'Ya cuesta 20,9 % más de lo firmado',
-    fact: 'Pasó de $ 56,1 a $ 67,8 millones.',
-    level: 'high',
+export const signalExample: ContractDetail = {
+  ...pastoContract,
+  id: 'CO1.PCCNTR.999',
+  sourceUrl: null,
+  description: 'Obra de ejemplo',
+  buyer: { name: 'Entidad de ejemplo', taxId: '800000000' },
+  supplier: { kind: 'unknown' },
+  procurementMethod: 'Licitación pública',
+  methodJustification: null,
+  dates: { signed: '2025-01-01', start: '2025-01-02', end: '2025-04-17', addedDays: 79 },
+  amounts: {
+    ...pastoContract.amounts,
+    initialCents: 30000000000,
+    currentCents: 45000000000,
+    changePct: 0.5,
   },
-  {
-    title: 'Al plazo se le agregaron 273 días',
-    fact: 'Terminaba el 31 dic 2025; ahora, el 30 sep 2026.',
-    level: 'medium',
+  signals: {
+    participation: 'single',
+    bidders: 1,
+    value: 'near',
+    term: 'extended',
+    initialDays: 26,
+    extensionDays: 79,
   },
-];
+};
+export const incompleteExample: ContractDetail = {
+  ...signalExample,
+  dates: { ...signalExample.dates, addedDays: null },
+  amounts: { ...signalExample.amounts, initialCents: null, changePct: null },
+  signals: {
+    participation: 'missing',
+    bidders: null,
+    value: 'missing',
+    term: 'missing',
+    initialDays: null,
+    extensionDays: null,
+  },
+};

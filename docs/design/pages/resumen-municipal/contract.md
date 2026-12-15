@@ -1,5 +1,7 @@
 # Resumen municipal · API contract
 
+> [Cómo se calculan y se leen las señales del MVP](../../../senales.md). Esta guía actualiza el alcance de señales descrito en este documento.
+
 Status: **draft for team review** (2026-11-22). Page: the summary shown when a municipality is selected on the map (TASK-10, issue #17, Corte 2). It extends the [map contract](../map/contract.md) (same conventions, same `corte`); it does not replace it.
 
 ## Scope

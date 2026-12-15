@@ -308,3 +308,65 @@
 .yearSlotHidden {
   visibility: hidden;
 }
+
+/* Warm comparison scale, shared by the map and its keys. */
+.page[data-signals] {
+  --el-color-risk-low: color-mix(
+    in srgb,
+    var(--el-color-risk-medium) 46%,
+    var(--el-color-warning-soft)
+  );
+}
+
+.signalLegend,
+.signalRow {
+  display: block;
+  margin-top: var(--el-space-4);
+  font-size: var(--el-size-small);
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+
+.signalLegend > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--el-space-4) var(--el-space-12);
+  margin-top: var(--el-space-4);
+}
+
+.comparison {
+  font-size: var(--el-size-subsection);
+  font-weight: var(--el-weight-heading);
+  margin-top: var(--el-space-8);
+}
+
+.signalCounts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--el-space-8);
+  padding-block: var(--el-space-8);
+  border-bottom: var(--el-rule) solid var(--el-color-line);
+}
+
+.signalCounts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--el-weight-heading);
+}
+
+.method {
+  margin-block: var(--el-space-12);
+}
+
+.method summary {
+  min-height: var(--el-control-height);
+  padding-block: var(--el-space-12);
+  cursor: pointer;
+  font-weight: var(--el-weight-heading);
+  color: var(--el-color-action);
+}
+
+.method p {
+  margin-bottom: var(--el-space-8);
+}

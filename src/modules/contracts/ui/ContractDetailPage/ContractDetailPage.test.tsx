@@ -208,17 +208,37 @@ describe('ContractDetailPage contract', () => {
     expect(html).toContain('Según SECOP I · datos de nov 2026');
   });
 
-  it('shows signals only as a preview that says its levels are examples', () => {
-    expect(h2(ready(pastoContract))).not.toContain('¿Por qué tiene señales?');
-    const html = page(
-      { status: 'ready', contract: pastoContract, cutDate: SAMPLE_CUT_DATE },
-      { previewSignals: fixtures.previewSignals },
-    );
-    expect(h2(html)[1]).toBe('¿Por qué tiene señales?');
-    expect(text(html)).toContain('Tiene 2 señales para revisar');
-    expect(text(html)).toContain('Señales de ejemplo.');
-    expect(html).toMatch(/señales\?<\/h2><p[^>]*>Ejemplo<\/p>/);
-    expect(text(html)).not.toMatch(/fase 2|TASK-13/);
+  it('distinguishes a checked work without alerts from a partial evaluation', () => {
+    const contract = {
+      ...fixtures.signalExample,
+      dates: { ...fixtures.signalExample.dates, end: '2025-01-28', addedDays: null },
+      amounts: { ...fixtures.signalExample.amounts, currentCents: 30000000000, changePct: 0 },
+    };
+    const signals = {
+      participation: 'multiple',
+      bidders: 13,
+      value: 'below',
+      term: 'below',
+      initialDays: 26,
+      extensionDays: 0,
+    } as const;
+    expect(text(ready({ ...contract, signals }))).toContain('Sin señales en lo revisado');
+    const partial = text(ready({ ...contract, signals: { ...signals, value: 'missing' } }));
+    expect(partial).toContain('Solo podemos evaluar una parte');
+    expect(partial).not.toContain('Sin señales en lo revisado');
+    expect(partial).not.toContain('Se adjudicó');
+  });
+  it('distinguishes missing data, three alerts and old cuts', () => {
+    expect(ready(pastoContract)).not.toContain('contract-signals');
+    const alerts = text(ready(fixtures.signalExample));
+    expect(alerts).toContain('3 señales de alerta');
+    expect(alerts).toContain('De 26 días a 105 días');
+    expect(alerts).toContain('Alerta por aumento de valor');
+    expect(alerts).toContain('Alerta por baja participación');
+    const missing = text(ready(fixtures.incompleteExample));
+    expect(missing).toContain('No podemos evaluar esta obra');
+    expect(missing.match(/Sin dato/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(missing).not.toContain('Sin señales en lo revisado');
   });
 });
 

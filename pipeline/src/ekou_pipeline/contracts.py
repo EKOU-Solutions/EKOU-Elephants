@@ -97,6 +97,12 @@ _COLUMNS = (
     "exceeds_legal_addition_limit",
     "amount_reliable",
     "paid_cents",
+    "participation",
+    "bidders",
+    "value_signal",
+    "term_signal",
+    "initial_days",
+    "extension_days",
 )
 
 
@@ -136,6 +142,20 @@ def contract_detail(row: dict[str, Any]) -> dict[str, Any]:
     """One row of ``contract_detail`` as the API returns it. ``id`` must stay the first key."""
     return {
         "id": row["id"],
+        **(
+            {
+                "signals": {
+                    "participation": row["participation"],
+                    "bidders": row["bidders"],
+                    "value": row["value_signal"],
+                    "term": row["term_signal"],
+                    "initialDays": row["initial_days"],
+                    "extensionDays": row["extension_days"],
+                }
+            }
+            if row["participation"]
+            else {}
+        ),
         "source": row["source"],
         "sourceUrl": _https(row["source_url"]),
         "description": row["description"],

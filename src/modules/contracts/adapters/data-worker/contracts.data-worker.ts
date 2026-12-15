@@ -72,8 +72,32 @@ const supplier = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('unknown') }).strict(),
 ]);
 
+const signalsSchema = z
+  .object({
+    participation: z.enum(['single', 'multiple', 'missing', 'not_applicable']),
+    bidders: z.number().int().positive().nullable(),
+    value: z.enum(['near', 'above', 'below', 'missing', 'not_applicable']),
+    term: z.enum(['extended', 'below', 'missing', 'not_applicable']),
+    initialDays: z.number().int().positive().nullable(),
+    extensionDays: z.number().int().nonnegative().nullable(),
+  })
+  .strict()
+  .refine((s) => {
+    const participation =
+      s.bidders === null
+        ? ['missing', 'not_applicable'].includes(s.participation)
+        : s.participation === (s.bidders === 1 ? 'single' : 'multiple');
+    const term =
+      s.initialDays === null || s.extensionDays === null
+        ? s.initialDays === null &&
+          s.extensionDays === null &&
+          ['missing', 'not_applicable'].includes(s.term)
+        : s.term === (s.extensionDays > 2 * s.initialDays ? 'extended' : 'below');
+    return participation && term;
+  });
 const contractSchema: z.ZodType<ContractRecord> = z
   .object({
+    signals: signalsSchema.optional(),
     id: z.string().min(1),
     source: z.enum(['secop_i', 'secop_ii']),
     // A link the page cannot use is "no link": it must not hide the whole contract behind a 503.
@@ -111,7 +135,25 @@ const contractSchema: z.ZodType<ContractRecord> = z
       })
       .strict(),
   })
-  .strict();
+  .strict()
+  .refine(({ signals, amounts, dates, isPublicWorks, source }) => {
+    if (!signals) return true;
+    if (
+      !isPublicWorks ||
+      (source === 'secop_i' &&
+        (signals.participation !== 'not_applicable' || signals.term !== 'not_applicable'))
+    )
+      return false;
+    if (
+      signals.extensionDays !== null &&
+      (dates.start === null ||
+        dates.end === null ||
+        signals.extensionDays !== (dates.addedDays ?? 0))
+    )
+      return false;
+    if (signals.value === 'missing' || signals.value === 'not_applicable') return true;
+    return amounts.reliable && !!amounts.initialCents && amounts.currentCents !== null;
+  });
 
 /** The text of a gzip group file. Native code in the Worker: about a millisecond per group. */
 async function gunzip(bytes: ArrayBuffer, key: string): Promise<string> {

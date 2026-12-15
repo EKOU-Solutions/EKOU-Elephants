@@ -13,7 +13,8 @@ import {
   noValueContract,
   paidContract,
   pastoContract,
-  previewSignals,
+  signalExample,
+  incompleteExample,
   providenciaContract,
   recentContract,
   SAMPLE_CUT_DATE,
@@ -42,7 +43,7 @@ const meta = {
           '',
           'Datos: muestra del corte 2026-11 (datos al 7 nov 2026), con la forma del contrato de la API (`docs/design/pages/contract-detail/contract.md`). Dos contratos son reales (Pasto y Providencia); las historias que dicen «variante de muestra» derivan de ellos para mostrar un estado. No aparece ningún nombre de persona natural. Especificación: `docs/design/pages/contract-detail/spec.md`.',
           '',
-          'El estado del contrato es una frase, nunca una etiqueta de color: «plazo vencido sin cierre» no es una señal. La historia «Vista previa: señales de ejemplo» muestra dos señales con **gravedad de ejemplo** y lo dice en la página; la app no la muestra hasta que existan las señales (TASK-13).',
+          'El estado del contrato es una frase, nunca una etiqueta de color: «plazo vencido sin cierre» no es una señal. Las historias de señales usan datos de ejemplo.',
           '',
           'En estas historias, «Compartir esta ficha» y «Copiar» solo muestran su mensaje flotante: no abren el menú del sistema ni tocan el portapapeles.',
         ].join('\n'),
@@ -352,16 +353,29 @@ export const Unavailable: Story = {
   name: 'Datos no disponibles, con «Reintentar»',
   args: { state: { status: 'unavailable' } },
 };
-export const SignalsPreview: Story = {
-  name: 'Vista previa: señales de ejemplo por gravedad (TASK-13)',
-  args: { state: ready(pastoContract), previewSignals },
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'Vista previa: la API todavía no entrega señales (TASK-13). Los hechos salen del contrato real de Pasto; **los niveles son de ejemplo**, no un resultado de la metodología (TASK-07). La página lo dice arriba.',
+export const Signals: Story = {
+  name: 'Señales · tres alertas',
+  args: { state: ready(signalExample) },
+};
+export const MissingSignals: Story = {
+  name: 'Señales · faltan datos',
+  args: { state: ready(incompleteExample) },
+};
+export const ValueSignal: Story = {
+  name: 'Señales · solo valor',
+  args: {
+    state: ready({
+      ...signalExample,
+      dates: { ...signalExample.dates, end: '2025-01-28', addedDays: null },
+      signals: {
+        participation: 'multiple',
+        bidders: 13,
+        value: 'near',
+        term: 'below',
+        initialDays: 26,
+        extensionDays: 0,
       },
-    },
+    }),
   },
 };
 export const Extreme: Story = {

@@ -27,7 +27,17 @@ export interface Place {
 }
 
 /** A contract as the pipeline publishes it. Missing data is null, never 0. */
+export interface ContractSignals {
+  participation: 'single' | 'multiple' | 'missing' | 'not_applicable';
+  bidders: number | null;
+  value: 'near' | 'above' | 'below' | 'missing' | 'not_applicable';
+  term: 'extended' | 'below' | 'missing' | 'not_applicable';
+  initialDays: number | null;
+  extensionDays: number | null;
+}
+
 export interface ContractRecord {
+  signals?: ContractSignals;
   /** The SECOP contract id, untouched: "CO1.PCCNTR.7954915". */
   id: string;
   source: ContractSource;

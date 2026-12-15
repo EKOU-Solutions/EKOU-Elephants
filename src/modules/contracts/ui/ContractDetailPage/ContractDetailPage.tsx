@@ -3,7 +3,6 @@ import { Alert } from '../../../../components/ui/Alert/Alert';
 import { Button } from '../../../../components/ui/Button/Button';
 import { Icon } from '../../../../components/ui/Icon/Icon';
 import { KeyFigure } from '../../../../components/ui/KeyFigure/KeyFigure';
-import { SignalItem, type SignalLevel } from '../../../../components/ui/SignalItem/SignalItem';
 import type { ContractDetail, ContractSource } from '../../domain/contract';
 import { ContractTerm } from '../ContractTerm/ContractTerm';
 import {
@@ -18,6 +17,7 @@ import {
   valueText,
   windowYears,
 } from '../contractText';
+import { signalReview } from './signalReview';
 import styles from './ContractDetailPage.module.css';
 
 export type ContractDetailState =
@@ -54,15 +54,6 @@ export type NotFoundWhy =
 /** En qué terminó compartir: lo hizo el menú del sistema (o la persona lo cerró), se copió el enlace, o falló. */
 export type ShareOutcome = 'done' | 'copied' | 'failed';
 
-export interface PreviewSignal {
-  /** Título corto de la señal, con el hecho. */
-  title: string;
-  /** El hecho que la sustenta, con su número. */
-  fact: string;
-  /** Gravedad de ejemplo; la real saldrá de la metodología (TASK-07 y TASK-13). */
-  level?: SignalLevel;
-}
-
 export interface ContractDetailPageProps {
   /** Qué muestra la página: carga, la ficha, «no existe» o «datos no disponibles». */
   state: ContractDetailState;
@@ -76,11 +67,6 @@ export interface ContractDetailPageProps {
   onShare: () => Promise<ShareOutcome>;
   /** «Copiar»: recibe el número en SECOP y devuelve si llegó al portapapeles. */
   onCopy: (text: string) => Promise<boolean>;
-  /**
-   * SOLO para la vista previa de Storybook: la API no entrega señales hasta TASK-13. La página dice
-   * que son señales de ejemplo. La aplicación nunca la pasa.
-   */
-  previewSignals?: PreviewSignal[];
 }
 
 const MAP_PATH = '/mapa';
@@ -111,7 +97,6 @@ export function ContractDetailPage({
   onBack,
   onShare,
   onCopy,
-  previewSignals,
 }: ContractDetailPageProps) {
   const [notice, setNotice] = useState<Notice>();
   // The button that caused the notice: focus returns to it when the person closes the notice.
@@ -205,9 +190,9 @@ export function ContractDetailPage({
   const { location, buyer, supplier, amounts } = contract;
   const source = SOURCE_NAME[contract.source];
   const dataDate = cutLabel(contract.cut, cutDate);
-  const value = valueText(amounts);
+  const value = valueText(amounts, contract);
   const method = contract.procurementMethod ? methodText(contract.procurementMethod) : undefined;
-  const signals = previewSignals?.length ? previewSignals : undefined;
+  const review = contract.signals && signalReview(contract, contract.signals, dataDate);
 
   // On a phone the actions are only at the end, about two screens below: a short link to the
   // record sits by the source of the value. From 900 px the top actions are visible instead.
@@ -271,31 +256,15 @@ export function ContractDetailPage({
         <p>{buyer.name}</p>
       </header>
 
-      {contract.provisional || signals ? (
+      {review?.jump}
+      {contract.provisional ? (
         <div className={styles.notices}>
-          {contract.provisional ? (
-            <Alert
-              variant="inline"
-              tone="info"
-              title="Contrato reciente."
-              message="SECOP puede no haberlo cargado completo todavía."
-            />
-          ) : null}
-          {signals ? (
-            <>
-              <Alert
-                variant="inline"
-                tone="warning"
-                title="Señales de ejemplo."
-                message="Todavía no se calculan: están aquí para mostrar el diseño. Los datos del contrato son reales."
-              />
-              <p className={styles.flag}>
-                {signals.length === 1
-                  ? 'Tiene 1 señal para revisar'
-                  : `Tiene ${signals.length} señales para revisar`}
-              </p>
-            </>
-          ) : null}
+          <Alert
+            variant="inline"
+            tone="info"
+            title="Contrato reciente."
+            message="SECOP puede no haberlo cargado completo todavía."
+          />
         </div>
       ) : null}
 
@@ -324,18 +293,11 @@ export function ContractDetailPage({
         <p className={styles.small}>{paymentText(contract.source, amounts.paidCents)}</p>
       </Step>
 
-      {signals ? (
-        <Step id="contract-signals" question="¿Por qué tiene señales?" mark="Ejemplo" main>
-          <ol className={styles.signals}>
-            {signals.map((signal) => (
-              <SignalItem key={signal.title} {...signal} />
-            ))}
-          </ol>
-          <p className={styles.note}>
-            Una señal pide revisar. No prueba nada irregular: puede tener una explicación.
-          </p>
+      {review && (
+        <Step id="contract-signals" question="¿Qué debes saber?" main>
+          {review.content}
         </Step>
-      ) : null}
+      )}
 
       <Step id="contract-object" question="¿Qué se contrató?">
         {contract.description === null ? (
@@ -518,22 +480,20 @@ function BackLink({ href, label }: { href: string; label: string }) {
 function Step({
   id,
   question,
-  mark,
   main = false,
   children,
 }: {
   id: string;
   question: string;
-  /** A small word beside the question: «Ejemplo» on the signals preview. */
-  mark?: string;
   main?: boolean;
   children: ReactNode;
 }) {
   return (
     <section className={`${styles.step}${main ? ` ${styles.main}` : ''}`} aria-labelledby={id}>
       <div className={styles.question}>
-        <h2 id={id}>{question}</h2>
-        {mark ? <p className={styles.mark}>{mark}</p> : null}
+        <h2 id={id} tabIndex={id === 'contract-signals' ? -1 : undefined}>
+          {question}
+        </h2>
       </div>
       <div className={styles.answer}>{children}</div>
     </section>

@@ -65,13 +65,6 @@
   margin-top: var(--el-space-16);
 }
 
-.flag {
-  padding: var(--el-space-4) var(--el-space-8);
-  border: var(--el-rule-strong) solid var(--el-color-line-strong);
-  font-size: var(--el-size-small);
-  font-weight: var(--el-weight-emphasis);
-}
-
 /* ---- bands: the question above, the answer below ---- */
 .step {
   border-top: var(--el-rule) solid var(--el-color-line);
@@ -92,15 +85,6 @@
   font-size: var(--el-size-body);
   font-weight: var(--el-weight-emphasis);
   line-height: var(--el-line-heading);
-}
-
-/* «Ejemplo»: a word in an outline, never a colour alone. */
-.mark {
-  padding: 0 var(--el-space-8);
-  border: var(--el-rule) solid var(--el-color-control-border);
-  border-radius: var(--el-mark-radius);
-  font-size: var(--el-size-small);
-  font-weight: var(--el-weight-emphasis);
 }
 
 .main {
@@ -128,20 +112,6 @@
    decision 7). On its own line, so the date never wraps around a 44 px control. */
 .sourceLink {
   display: block;
-}
-
-.signals {
-  margin: 0;
-  padding: 0;
-  max-width: 72ch;
-}
-
-.note {
-  max-width: 72ch;
-  margin-top: var(--el-space-8);
-  padding-left: var(--el-space-12);
-  border-left: var(--el-rule-strong) solid var(--el-color-line-strong);
-  font-size: var(--el-size-small);
 }
 
 .clamped {

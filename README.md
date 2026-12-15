@@ -1,5 +1,7 @@
 # EKOU-Elephants
 
+[Cómo se calculan y se leen las señales del MVP](docs/senales.md)
+
 Alcance del MVP: [Explorar Colombia, contratos municipales y patrones sospechosos base](docs/mvp-options.md).
 
 📊 **Fuentes de datos:** ver [docs/fuentes-de-datos.md](docs/fuentes-de-datos.md)

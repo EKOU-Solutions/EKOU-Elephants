@@ -10,7 +10,7 @@ import {
   sinNingunDato,
 } from '../ResumenMunicipal/muestra';
 import type { ResumenMunicipalDatos } from '../ResumenMunicipal/resumenModel';
-import { partialYear } from '../mapModel';
+import { withYearCounts, partialYear } from '../mapModel';
 import { sampleMap, sampleMapOf } from '../sample';
 import type { ResumenState } from '../useResumen';
 import { MapPage, type MapPageProps, type MapYear } from './MapPage';
@@ -424,6 +424,40 @@ export const FocusAfterYearCountry: Story = {
       expect(canvasElement.querySelector('main > [role="status"]')?.textContent).toBe(
         'Mostrando 2024',
       ),
+    );
+  },
+};
+
+export const Signals: Story = {
+  name: 'Señales · comparación de ejemplo',
+  render: () => {
+    const { municipalities, departments } = sampleMap.data;
+    const senales = {
+      obras: 120,
+      evaluables: 100,
+      conSenal: 25,
+      proveedorUnico: 12,
+      aumento45a50: 8,
+      aumentoMayor50: 6,
+      ampliacionPlazo: 3,
+      participacionEvaluable: 75,
+      valorEvaluable: 90,
+      plazoEvaluable: 40,
+      esperados: 25,
+      indice: 1,
+      nivel: 'similar' as const,
+    };
+    const map = withYearCounts(
+      sampleMap,
+      {
+        ...departments,
+        nacional: { ...departments.nacional, senales },
+        departamentos: departments.departamentos.map((d) => ({ ...d, senales })),
+      },
+      { ...municipalities, municipios: municipalities.municipios.map((m) => ({ ...m, senales })) },
+    );
+    return (
+      <Page initial={{ view: 'municipality', code: '05001' }} state={{ status: 'ready', map }} />
     );
   },
 };

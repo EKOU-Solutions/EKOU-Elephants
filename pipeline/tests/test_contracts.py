@@ -56,6 +56,12 @@ _ROW = {
     "exceeds_legal_addition_limit": False,
     "amount_reliable": True,
     "paid_cents": None,
+    "participation": None,
+    "bidders": None,
+    "value_signal": None,
+    "term_signal": None,
+    "initial_days": None,
+    "extension_days": None,
 }
 
 

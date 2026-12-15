@@ -1,5 +1,7 @@
 # Página del mapa · Especificación
 
+> [Cómo se calculan y se leen las señales del MVP](../../../senales.md). Esta guía actualiza el alcance de señales descrito en este documento.
+
 > Paso 2b de [Construir una página](../../../../.claude/skills/elephant-designer/references/build-page.md). Estado: **aprobada (Aprobación 1) el 2026-11-17** por el usuario, tras probar el boceto interactivo en celular y escritorio y acoger la crítica de `elephant-ux`. Reemplaza la especificación aprobada el 2026-11-15 (queda en el historial de Git, commit `7a4818d`), sobre el boceto **A** elegido por Jouler el 2026-11-16: [bocetos.html](bocetos.html) y [prototipo-a.html](prototipo-a.html). Contrato: [contract.md](contract.md) (aprobado 2026-11-15, sin cambios). Datos: [data.md](data.md).
 
 ## 1. Propósito
