@@ -19,6 +19,7 @@ const INDEX: ContractIndex = {
 
 const missing = (index: ContractReader['index']): ContractReader => ({
   byId: async () => null,
+  listOf: async () => null,
   index,
 });
 
@@ -31,6 +32,7 @@ describe('getContractDetail', () => {
           asked.push(`${cut}/${id}`);
           return contract;
         },
+        listOf: async () => null,
         index: async () => {
           throw new Error('the index is read only on a miss');
         },

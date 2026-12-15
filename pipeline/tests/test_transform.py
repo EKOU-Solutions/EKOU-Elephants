@@ -28,6 +28,8 @@ FILAS: dict[str, list[dict[str, str]]] = {
         {"cod_dpto": "73", "dpto": "TOLIMA", "cod_mpio": "73268", "nom_mpio": "ESPINAL"},
         # Arauca queda con un solo municipio en esta fixture, como Bogotá D.C. en DIVIPOLA.
         {"cod_dpto": "81", "dpto": "ARAUCA", "cod_mpio": "81001", "nom_mpio": "ARAUCA"},
+        # Bogotá: único municipio de su departamento, con el mismo nombre.
+        {"cod_dpto": "11", "dpto": "BOGOTÁ, D.C.", "cod_mpio": "11001", "nom_mpio": "BOGOTÁ, D.C."},
     ],
     "cuipo_gastos": [
         {
@@ -386,6 +388,32 @@ FILAS: dict[str, list[dict[str, str]]] = {
             "cuantia_contrato": "40000000",
             "valor_contrato_con_adiciones": "40000000",
         },
+        {  # Bogotá, declarado por su alcaldía: queda en el municipio 11001
+            "uid": "25-11-1",
+            "nombre_entidad": "ALCALDÍA MAYOR DE BOGOTÁ",
+            "departamento_entidad": "Bogotá D.C.",
+            "municipio_entidad": "Bogotá D.C.",
+            "municipios_ejecucion": "Bogotá D.C.",
+            "tipo_de_contrato": "Obra",
+            "fecha_de_firma_del_contrato": "2025-04-01T00:00:00.000",
+            "tipo_identifi_del_contratista": "NIT",
+            "identificacion_del_contratista": "900333666",
+            "cuantia_contrato": "10000000",
+            "valor_contrato_con_adiciones": "10000000",
+        },
+        {  # otra entidad con "Bogotá»Bogotá": registrada solo como Bogotá, D.C. (departamento 11)
+            "uid": "25-11-2",
+            "nombre_entidad": "INSTITUTO DE DESARROLLO URBANO",
+            "departamento_entidad": "Bogotá D.C.",
+            "municipio_entidad": "Bogotá D.C.",
+            "municipios_ejecucion": "Bogotá D.C.",
+            "tipo_de_contrato": "Obra",
+            "fecha_de_firma_del_contrato": "2025-04-01T00:00:00.000",
+            "tipo_identifi_del_contratista": "NIT",
+            "identificacion_del_contratista": "900333777",
+            "cuantia_contrato": "20000000",
+            "valor_contrato_con_adiciones": "20000000",
+        },
         {
             "uid": "25-12-1",
             "nombre_entidad": "MUNICIPIO DE MEDELLIN",  # repetido en origen
@@ -728,8 +756,10 @@ def test_contract_detail_covers_the_contracts_of_the_municipal_map(
     warehouse: duckdb.DuckDBPyConnection,
 ) -> None:
     # TASK-12: every contract the map counts in a municipality in its window (the cut year and
-    # the five previous ones) has a detail, and no other.
-    detalle = warehouse.execute("select count(*) from contract_detail").fetchone()
+    # the five previous ones) has a detail with its municipality.
+    detalle = warehouse.execute(
+        "select count(*) from contract_detail where municipality_code is not null"
+    ).fetchone()
     mapa = warehouse.execute(
         "select sum(contratos) from mapa_municipios where anio_firma between 2021 and 2026"
     ).fetchone()
@@ -738,6 +768,89 @@ def test_contract_detail_covers_the_contracts_of_the_municipal_map(
         "select count(*) from contract_detail where year(signed_on) < 2021"
     ).fetchone()
     assert fuera == (0,)
+
+
+def test_contract_lists_count_what_the_map_counts_per_municipality_and_year(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    # TASK-11: the list of a municipality in a year has exactly the contracts the map shows there.
+    diferencias = warehouse.execute(
+        "select count(*) from ("
+        " select municipality_code as cod_mpio, signed_year as anio_firma, count(*) as contratos"
+        " from contract_detail where municipality_code is not null group by all"
+        " ) as l full join ("
+        " select cod_mpio, anio_firma, contratos from mapa_municipios"
+        " where anio_firma between 2021 and 2026 and contratos > 0"
+        " ) as m using (cod_mpio, anio_firma)"
+        " where l.contratos is distinct from m.contratos"
+    ).fetchone()
+    assert diferencias == (0,)
+
+
+def test_contract_detail_covers_the_contracts_with_a_department_and_no_municipality(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    # TASK-11: the contracts the map counts only in a department (no reliable municipality) also
+    # have a detail, without municipality. Those without any place stay out.
+    detalle = warehouse.execute("select count(*) from contract_detail").fetchone()
+    mapa = warehouse.execute(
+        "select sum(contratos) from mapa_niveles_corte where nivel in ('municipio', 'departamento')"
+    ).fetchone()
+    assert detalle is not None and mapa is not None and detalle[0] == mapa[0]
+    gobernacion = warehouse.execute(
+        "select municipality_code, municipality_name, department_code, department_name"
+        " from contract_detail where id = '25-81-2'"
+    ).fetchone()
+    assert gobernacion == (None, None, "81", "ARAUCA")
+    assert warehouse.execute(
+        "select count(*) from contract_detail where department_code is null"
+        " or (municipality_code is not null and left(municipality_code, 2) <> department_code)"
+    ).fetchone() == (0,)
+
+
+def test_department_lists_count_what_the_map_counts_per_department_and_year(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    # TASK-11: the list of a department in a year has the contracts of its municipalities plus
+    # those without municipality, as `contratosEnMunicipios` and `contratosSoloDepartamento`.
+    diferencias = warehouse.execute(
+        "select count(*) from ("
+        " select department_code as cod_dpto, signed_year as anio_firma,"
+        "  count(*) filter (where municipality_code is not null) as municipio,"
+        "  count(*) filter (where municipality_code is null) as departamento"
+        " from contract_detail group by all"
+        " ) as l full join ("
+        " select cod_dpto, anio_firma,"
+        "  coalesce(sum(contratos) filter (where nivel = 'municipio'), 0) as municipio,"
+        "  coalesce(sum(contratos) filter (where nivel = 'departamento'), 0) as departamento"
+        " from mapa_niveles_corte where nivel <> 'sin_lugar' group by all"
+        " ) as m using (cod_dpto, anio_firma)"
+        " where l.municipio is distinct from m.municipio"
+        " or l.departamento is distinct from m.departamento"
+    ).fetchone()
+    assert diferencias == (0,)
+
+
+def test_bogota_summary_counts_its_list_with_the_contracts_only_in_its_department(
+    warehouse: duckdb.DuckDBPyConnection,
+) -> None:
+    # TASK-11 (Jouler, 2026-12-06): the summary of 11001 counts what its list has, including the
+    # contracts registered only as Bogotá, D.C. (department 11), and says how many those are.
+    resumen = warehouse.execute(
+        "select anio, contratos, contratos_solo_departamento from resumen_municipal"
+        " where cod_mpio = '11001' order by anio"
+    ).fetchall()
+    lista = warehouse.execute(
+        "select signed_year, count(*), count(*) filter (where municipality_code is null)"
+        " from contract_detail where municipality_code = '11001'"
+        " or (municipality_code is null and department_code = '11') group by 1 order by 1"
+    ).fetchall()
+    assert resumen == lista == [(2025, 2, 1)]
+    # Other municipalities do not have it.
+    assert warehouse.execute(
+        "select count(*) from resumen_municipal"
+        " where cod_mpio <> '11001' and contratos_solo_departamento is not null"
+    ).fetchone() == (0,)
 
 
 def test_contract_detail_never_identifies_a_natural_person(

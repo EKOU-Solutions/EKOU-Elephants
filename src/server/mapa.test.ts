@@ -517,6 +517,47 @@ describe('GET /api/mapa/municipios/:codigo/resumen', () => {
   });
 });
 
+describe('GET /api/mapa/municipios/11001/resumen (Bogotá)', () => {
+  // TASK-11 (Jouler, 2026-12-06): Bogotá cuenta lo mismo que su lista, con los contratos
+  // registrados solo como Bogotá, D.C. (departamento 11), y dice cuántos son.
+  const bogota = {
+    codigo: '11001',
+    nombre: 'Bogotá, D.C.',
+    tipo: 'municipio',
+    departamento: { codigo: '11', iso: 'CO-DC', nombre: 'Bogotá, D.C.' },
+    contratosUbicados: 1_310_000,
+  };
+  const contratado = { valor: 99, contratos: 215_027, contratosSoloDepartamento: 20_981 };
+  function conBogota(cifras: object) {
+    return app({
+      ...publicado(),
+      [claves.municipios('2026-11')]: JSON.stringify({
+        ...municipios,
+        municipios: [medellin, cacahual, bogota],
+      }),
+      [claves.resumenMunicipio('2026-11', '11001')]: JSON.stringify({
+        ...resumenMedellin,
+        codigo: '11001',
+        nombre: 'Bogotá, D.C.',
+        porAnio: { '2026': { gastoPublico: null, contratado: cifras } },
+      }),
+    }).app;
+  }
+
+  it('devuelve el total de su lista y cuántos están solo en el departamento', async () => {
+    const res = await conBogota(contratado).request('/api/mapa/municipios/11001/resumen?anio=2026');
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as ResumenMunicipalDatos).contratado).toEqual(contratado);
+  });
+
+  it('responde 503 si dice más contratos solo en el departamento que en total', async () => {
+    const res = await conBogota({ ...contratado, contratosSoloDepartamento: 300_000 }).request(
+      '/api/mapa/municipios/11001/resumen?anio=2026',
+    );
+    expect(res.status).toBe(503);
+  });
+});
+
 describe('GET /api/mapa/departamentos/:codigo/resumen', () => {
   it('devuelve el resumen del departamento', async () => {
     const res = await conResumenes().app.request('/api/mapa/departamentos/81/resumen?anio=2024');

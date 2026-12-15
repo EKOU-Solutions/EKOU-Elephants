@@ -130,8 +130,10 @@ models:
 
   - name: contract_detail
     description: >
-      One row per contract with a detail page (TASK-12): the contracts of the map window located
-      in one municipality. API contract: docs/design/pages/contract-detail/contract.md.
+      One row per contract with a detail page (TASK-12) and in a contract list (TASK-11): the
+      contracts of the map window located in one municipality or, without a reliable
+      municipality, in one department (municipality_code null). API contract:
+      docs/design/pages/contract-detail/contract.md.
     columns:
       - name: id
         data_tests: [unique, not_null]
@@ -155,4 +157,6 @@ models:
       - name: buyer_name
         data_tests: [not_null]
       - name: signed_on
+        data_tests: [not_null]
+      - name: department_code
         data_tests: [not_null]

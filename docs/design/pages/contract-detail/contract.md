@@ -15,7 +15,7 @@ SECOP I y II → pipeline (silver `contratos`) → gold `contrato_detalle` → e
 ```
 
 - La API lee archivos JSON del Worker de datos por un puerto de salida, igual que el mapa. No usa PostgreSQL.
-- **Qué contratos tienen detalle:** los de la ventana del mapa (2021–2026) con municipio de ejecución confiable. Son 6,78 M, los mismos que cuenta `contratosUbicados`.
+- **Qué contratos tienen detalle:** los de la ventana del mapa (2021–2026) de los que sabemos al menos el departamento: los ubicados en un municipio con confianza (los que cuenta `contratosUbicados`) y, desde el 2026-12-06 (TASK-11), los que el mapa cuenta solo en su departamento, con `location.municipality: null`. Los que no tienen ningún lugar no tienen detalle. Ver «Actualización 2026-12-06».
 - El Worker de datos admite 20.000 archivos por versión y 25 MiB por archivo (plan gratuito, [límites de Workers](https://developers.cloudflare.com/workers/platform/limits/), consultado el 2026-11-17). No cabe un archivo por contrato: los contratos se publican en **grupos**, y la API abre un solo grupo por consulta.
 
 ## Decisiones (Jouler, 2026-11-17)
@@ -78,6 +78,15 @@ Reemplaza la anterior (Jouler, 2026-12-05). Que un año entero desaparezca de go
 - **Subida al Worker de datos del PR #51 (2026-12-05):** 5.252 archivos y 1,1 GB en 68 s. Veintiún contratos al azar de 2021 a 2026, de SECOP I y II, respondieron 200 en la API del preview en 0,1–0,7 s.
 - **CPU:** descomprimir un grupo de seis años y analizar una línea tomó 1,7 ms de mediana y 4,1 ms en el percentil 90 en un equipo local (Node). El tope del plan gratuito es 10 ms por petición. En el Worker no está medido.
 
+### Actualización 2026-12-06: contratos sin municipio identificado
+
+Pedido de Jouler en TASK-11 ([especificación de las listas](../municipality-contracts/spec.md), sección 7.2 y 8): los contratos que el mapa cuenta solo en su departamento (no hay municipio confiable) también tienen detalle, porque aparecen en la lista del departamento.
+
+- El gold `contract_detail` pasa de «municipio confiable» a «al menos departamento», con los mismos niveles que `mapa_niveles_corte`. Esos contratos llegan con `location.municipality: null` y su departamento. Los que no tienen ningún lugar siguen sin detalle.
+- La API los acepta con su esquema estricto (`municipality` puede ser `null`; nada más cambia).
+- Medido con el corte 2026-12: 7.511.567 contratos (6.874.351 en municipios y 637.216 sin municipio), 1,26 GB con gzip en los mismos 4.096 grupos (unos 307 kB cada uno; antes 1,15 GB).
+- La página todavía no tiene el diseño de este caso (pasa por el flujo de diseño). Mientras tanto muestra el departamento en lugar del municipio y vuelve a `/mapa/departamento/<código>`.
+
 ## Convenciones
 
 | Tema | Regla |
@@ -122,7 +131,7 @@ interface ContractDetail {
   buyer: { name: string; taxId: string | null };
   supplier: Supplier;
   location: {
-    municipality: { code: string; name: string };
+    municipality: { code: string; name: string } | null; // null: sin municipio identificado (TASK-11)
     department: { code: string; name: string };
   };
   dates: {
@@ -166,7 +175,7 @@ type NotFound =
 | `after_cut` | SECOP II: `n` es mayor que `secopII.maxId`. SECOP I: el año del id es el siguiente al del corte | «Puede que este contrato sea más nuevo que nuestros datos…» con la fecha del corte |
 | `unknown` | Cualquier otro caso (también un id de SECOP II con otro prefijo que `CO1`, cuya numeración no está medida), o el corte no trae `indice.json` o no cumple su esquema. Nunca es un 503 | El mensaje genérico |
 
-- **Son estimaciones, no certezas,** y la página las dice como tales («Parece…»). Medido en el corte 2026-12 (`contract_detail`): los ids de SECOP II son consecutivos, el mayor es 10.238.604 y los contratos firmados en 2021 tienen `n` desde unos 2.100.000 en el percentil 1 (hay unos pocos ids más antiguos, de procesos abiertos años antes). En SECOP I, el año del id es el del proceso y coincide con el de la firma en el ~97 % de los contratos. Un contrato de la ventana sin municipio confiable no tiene detalle y suele caer en `unknown`.
+- **Son estimaciones, no certezas,** y la página las dice como tales («Parece…»). Medido en el corte 2026-12 (`contract_detail`): los ids de SECOP II son consecutivos, el mayor es 10.238.604 y los contratos firmados en 2021 tienen `n` desde unos 2.100.000 en el percentil 1 (hay unos pocos ids más antiguos, de procesos abiertos años antes). En SECOP I, el año del id es el del proceso y coincide con el de la firma en el ~97 % de los contratos. Un contrato de la ventana sin ningún lugar (ni municipio ni departamento) no tiene detalle y suele caer en `unknown`.
 - **Índice del corte:** `export-contracts` escribe `datos/<corte>/contratos/indice.json` junto a los grupos y lo empaqueta en `contratos-0.tar` (no suelto en el Release, para que no se mezcle con los JSON del mapa):
 
   ```json
@@ -250,7 +259,7 @@ Cambios pequeños que salieron de los datos reales; no cambian las decisiones:
 
 ## Archivos publicados
 
-`datos/<corte>/contratos/<grupo>.ndjson.gz` (y `indice.json`, ver «Errores»): 4.096 archivos del corte vigente, comprimidos con gzip, cada uno con unos 1.680 contratos de la ventana del mapa, uno por línea, con la forma `ContractDetail` sin `cut`.
+`datos/<corte>/contratos/<grupo>.ndjson.gz` (y `indice.json`, ver «Errores»): 4.096 archivos del corte vigente, comprimidos con gzip, cada uno con unos 1.830 contratos de la ventana del mapa (desde el 2026-12-06, también los sin municipio identificado), uno por línea, con la forma `ContractDetail` sin `cut`.
 
 - **Grupo:** los primeros 16 bits del SHA-256 del `id`, llevados a 4.096 grupos, en hexadecimal de cuatro cifras (`CO1.PCCNTR.7954915` → `0bc2`). La regla está en `pipeline/src/ekou_pipeline/contracts.py` y en `src/modules/contracts/adapters/data-worker/`; una prueba en cada lado fija los mismos valores.
 - **Línea:** empieza siempre por `{"id":"<id>",`. La API descomprime el grupo, busca esa línea como texto y solo analiza esa, para no gastar CPU en el archivo entero.

@@ -5,6 +5,7 @@ import {
   type ContractIndex,
   type ContractRecord,
 } from '../../domain/contract';
+import { type ContractListItem, type ListPlace, listMixesPlaces } from '../../domain/contract-list';
 
 /** Read files by key, so tests can use an in-memory fake instead of the data Worker. */
 export interface ObjectStore {
@@ -91,7 +92,10 @@ const contractSchema: z.ZodType<ContractRecord> = z
     provisional: z.boolean(),
     buyer: z.object({ name: z.string().min(1), taxId: z.string().nullable() }).strict(),
     supplier,
-    location: z.object({ municipality: place(/^\d{5}$/), department: place(/^\d{2}$/) }).strict(),
+    // A null municipality: the contract is known only at its department (TASK-11).
+    location: z
+      .object({ municipality: place(/^\d{5}$/).nullable(), department: place(/^\d{2}$/) })
+      .strict(),
     dates: z
       .object({
         signed: z.iso.date(),
@@ -112,6 +116,60 @@ const contractSchema: z.ZodType<ContractRecord> = z
       .strict(),
   })
   .strict();
+
+/**
+ * Lists by municipality and by department (TASK-11, `ekou-pipeline export-contracts`,
+ * pipeline/src/ekou_pipeline/contract_lists.py). Also mirrors the pipeline:
+ *
+ * - `datos/<cut>/listas-contratos/<municipality>/<year>-<chunk>.ndjson.gz` and
+ *   `datos/<cut>/listas-contratos/departamento/<department>/<year>-<chunk>.ndjson.gz`, LIST_CHUNK
+ *   contracts per file, highest value first. A place without contracts that year has no file.
+ * - Every file starts with `{"total":<contracts of the list>}`, then one contract per line. Lists
+ *   that mix places (a department, Bogotá) add `totalSinMunicipio` to the header and
+ *   `municipality` (a place or null) to every item.
+ */
+const LIST_CHUNK = 2_000;
+
+export function listKey(cut: string, place: ListPlace, year: number, chunk: number): string {
+  const folder = place.kind === 'department' ? `departamento/${place.code}` : place.code;
+  return `datos/${cut}/listas-contratos/${folder}/${year}-${chunk}.ndjson.gz`;
+}
+
+const listItemFields = {
+  id: z.string().min(1),
+  source: z.enum(['secop_i', 'secop_ii']),
+  description: z.string().min(1).nullable(),
+  buyer: z.string().min(1),
+  signed: z.iso.date(),
+  currentCents: cents,
+  reliable: z.boolean(),
+};
+const listItemSchema: z.ZodType<ContractListItem> = z.object(listItemFields).strict();
+const mixedListItemSchema: z.ZodType<ContractListItem> = z
+  .object({ ...listItemFields, municipality: place(/^\d{5}$/).nullable() })
+  .strict();
+
+const listHeaderSchema = z.object({ total: z.number().int().positive() }).strict();
+const mixedListHeaderSchema = z
+  .object({
+    total: z.number().int().positive(),
+    totalSinMunicipio: z.number().int().nonnegative(),
+  })
+  .strict()
+  .refine((header) => header.totalSinMunicipio <= header.total);
+
+function parseLine<T>(line: string | undefined, schema: z.ZodType<T>, key: string): T {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(line ?? '');
+  } catch {
+    throw new ContractDataUnavailable(`${key} has a line that is not JSON`);
+  }
+  const result = schema.safeParse(raw);
+  // The key only: the content of the line never goes to the logs.
+  if (!result.success) throw new ContractDataUnavailable(`${key} fails the contract`);
+  return result.data;
+}
 
 /** The text of a gzip group file. Native code in the Worker: about a millisecond per group. */
 async function gunzip(bytes: ArrayBuffer, key: string): Promise<string> {
@@ -137,7 +195,39 @@ function lineOf(text: string, id: string): string | null {
 }
 
 export function contractsFromData(store: ObjectStore): ContractReader {
+  async function readList(key: string): Promise<string[] | null> {
+    const file = await store.get(key);
+    if (!file) return null;
+    return (await gunzip(await file.arrayBuffer(), key)).trimEnd().split('\n');
+  }
+
   return {
+    async listOf(cut, place, year, offset, limit) {
+      const mixed = listMixesPlaces(place);
+      const headerSchema: z.ZodType<{ total: number; totalSinMunicipio?: number }> = mixed
+        ? mixedListHeaderSchema
+        : listHeaderSchema;
+      const itemSchema = mixed ? mixedListItemSchema : listItemSchema;
+      const chunk = Math.floor(offset / LIST_CHUNK);
+      const key = listKey(cut, place, year, chunk);
+      const lines = await readList(key);
+      if (!lines) {
+        // Past the last file: the size of the list comes from the first one.
+        if (chunk === 0) return null;
+        const firstKey = listKey(cut, place, year, 0);
+        const first = await readList(firstKey);
+        if (!first) return null;
+        return { ...parseLine(first[0], headerSchema, firstKey), items: [] };
+      }
+      const header = parseLine(lines[0], headerSchema, key);
+      // Only the lines of the page are parsed, never the whole file.
+      const start = 1 + (offset % LIST_CHUNK);
+      const items = lines
+        .slice(start, start + limit)
+        .map((line) => parseLine(line, itemSchema, key));
+      return { ...header, items };
+    },
+
     async byId(cut, id) {
       const key = await contractKey(cut, id);
       const file = await store.get(key);

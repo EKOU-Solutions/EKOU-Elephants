@@ -1,0 +1,174 @@
+/* The whole row is one link: lines, not cards; the figure leads (spec of municipality-contracts §2, §5). */
+.row {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: var(--el-space-4);
+  min-height: var(--el-control-height);
+  /* Room for the «›» and some air between it and the date. */
+  padding: var(--el-space-12) calc(var(--el-space-24) + var(--el-space-8)) var(--el-space-12) 0;
+  border-top: var(--el-rule) solid var(--el-color-line);
+  color: var(--el-color-text);
+  text-decoration: none;
+}
+
+/* Pointer and focus: a background that reaches a little past the text, which stays aligned with the
+   sheet. It exists only then, so a row at rest never widens the page. */
+.row:hover::before,
+.row:focus-visible::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--el-space-8));
+  background: var(--el-color-surface-subtle);
+}
+
+/* The figure and the date share the first line; at 320 px the date goes under the figure. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: var(--el-space-8);
+}
+
+.figure,
+.registered,
+.noData {
+  font-size: var(--el-size-subsection);
+  line-height: var(--el-line-heading);
+  font-variant-numeric: var(--el-numbers);
+}
+
+.figure {
+  font-weight: var(--el-weight-heading);
+}
+
+/* Not reliable: never bold, so the figure is not read on its own (as in the detail). */
+.registered {
+  font-weight: var(--el-weight-body);
+}
+
+.noData {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--el-space-8);
+  font-weight: var(--el-weight-emphasis);
+}
+
+.date {
+  font-size: var(--el-size-small);
+  color: var(--el-color-text-muted);
+  white-space: nowrap;
+}
+
+.note {
+  display: block;
+}
+
+.zeroNote {
+  font-size: var(--el-size-small);
+  color: var(--el-color-text-muted);
+}
+
+.description,
+.missing {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.missing {
+  color: var(--el-color-text-muted);
+}
+
+/* Place and entity: one line if the whole entity fits next to the place, two if not (then the entity
+   is cut on its own line). The «·» of a wrapped entity falls outside the clipped box. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--el-space-16);
+  overflow: hidden;
+  font-size: var(--el-size-small);
+  color: var(--el-color-text-muted);
+}
+
+.place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--el-space-8);
+  white-space: nowrap;
+}
+
+.buyer {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.buyerText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.afterPlace::before {
+  /* Decorative: the screen reader already hears «. » after the place. */
+  content: "·" / "";
+  position: absolute;
+  right: 100%;
+  width: var(--el-space-16);
+  text-align: center;
+}
+
+/* On the line of the figure, so the «›» forms a column next to the values (Jouler, 2026-12-06):
+   centred on 18 px at the heading line height; 20 px is the Icon size. */
+.chevron {
+  position: absolute;
+  right: 0;
+  top: calc(var(--el-space-12) + (var(--el-size-subsection) * var(--el-line-heading) - 20px) / 2);
+  color: var(--el-color-text-muted);
+}
+
+/* Loading: plain grey blocks that keep the height of a row. */
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--el-space-8);
+  padding-block: var(--el-space-12);
+  border-top: var(--el-rule) solid var(--el-color-line);
+}
+
+.blockFigure,
+.blockLine,
+.blockShort {
+  display: block;
+  height: var(--el-space-16);
+  border-radius: var(--el-mark-radius);
+  background: var(--el-color-line);
+}
+
+.blockFigure {
+  width: 45%;
+  height: var(--el-space-24);
+}
+
+.blockShort {
+  width: 60%;
+}
+
+/* Heard, not seen: joins the visible pieces of the link's name into sentences. */
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

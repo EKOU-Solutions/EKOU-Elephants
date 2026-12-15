@@ -1,3 +1,4 @@
+import { listOrigin } from './listOrigin';
 import { useEffect, useRef, useState } from 'react';
 import type { ContractDetail } from '../domain/contract';
 import {
@@ -163,12 +164,14 @@ export interface ContractScreenProps {
 /** The contract detail page in the app, at `/contratos/{id}`. */
 export function ContractScreen({ initial }: ContractScreenProps = {}) {
   const [state, setState] = useState<ContractDetailState>(initial ?? { status: 'loading' });
+  const [back, setBack] = useState<ReturnType<typeof listOrigin>>();
   const [attempt, setAttempt] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
   const served = initial !== undefined && attempt === 0;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the load on «Reintentar»
   useEffect(() => {
+    setBack(listOrigin(contractIdFromPath(window.location.pathname) ?? ''));
     const origin = arrivalOrigin(document.referrer, window.location.origin, window.history.length);
     if (served) {
       // The server cannot know where the person came from: it offers «Ir al mapa».
@@ -197,6 +200,7 @@ export function ContractScreen({ initial }: ContractScreenProps = {}) {
   return (
     <ContractDetailPage
       state={state}
+      listBack={back}
       titleRef={title}
       onRetry={() => setAttempt((n) => n + 1)}
       onBack={() => window.history.back()}
