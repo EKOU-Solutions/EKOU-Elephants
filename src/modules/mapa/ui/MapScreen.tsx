@@ -197,14 +197,6 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
   // A year the link asked for that does not exist: the warning stays until the person picks one.
   const [invalidYear, setInvalidYear] = useState<string>();
   const base = state.status === 'ready' ? state.map : undefined;
-  const places = useMemo(
-    () =>
-      base &&
-      placeNameIndex(
-        [...base.municipalities.values(), ...base.departments.values()].map((p) => p.nombre),
-      ),
-    [base],
-  );
   const year = useMemo(() => (base ? mapYearOf(base, anio) : undefined), [base, anio]);
   // The map with the counts of the year; the last one read stays while the next one loads.
   const [yearMap, setYearMap] = useState<PreparedMap>();
@@ -309,52 +301,18 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
       : undefined;
   const shown: MapPageState = base && yearMap && year ? { status: 'ready', map: yearMap } : state;
 
-  function contracts() {
-    if (!('code' in route) || !mapYear || !base) return;
-    const { code, list } = route;
-    const department = base.departments.get(code.slice(0, 2));
-    const name = base.municipalities.get(code)?.nombre ?? department?.nombre;
-    if (!department || !name) return;
-    const { anio } = mapYear;
-    const path = (n: number) =>
-      placeAddress({ ...route, list: true }, anio) + (n > 1 ? `&paginas=${n}` : '');
-    const dep = yearMap?.departments.get(department.codigo);
-    const expected =
-      route.view === 'department' || code === BOGOTA
-        ? (dep?.contratosEnMunicipios ?? 0) + (dep?.contratosSoloDepartamento ?? 0)
-        : (yearMap?.municipalities.get(code)?.contratosUbicados ?? 0);
-    return {
-      name,
-      path: path(pages),
-      body:
-        mapYear.status === 'ready' && yearMap?.data.departments.anio === anio ? (
-          <ContractList
-            key={visit}
-            code={code}
-            name={name}
-            department={department.nombre}
-            places={places}
-            year={anio}
-            cut={base.data.cut.corte}
-            cutDate={base.data.cut.fechaCorte}
-            expected={expected}
-            full={!!list}
-            pages={pages}
-            onOpen={() => navigate({ ...route, list: true })}
-            onMore={(n) => {
-              setPages(n);
-              window.history.replaceState(null, '', path(n));
-            }}
-            onContract={(id) => {
-              if (list) rememberList(id, name, path(pages));
-            }}
-          />
-        ) : null,
-    };
-  }
+  const listing = useContractListing(
+    route,
+    shown.status === 'ready' ? shown.map : undefined,
+    mapYear,
+    navigate,
+    pages,
+    setPages,
+    visit,
+  );
   return (
     <MapPage
-      listing={contracts()}
+      listing={listing}
       state={shown}
       year={mapYear}
       onRetryYear={() => setYearAttempt((n) => n + 1)}
@@ -368,4 +326,66 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
       onRetryResumen={() => setResumenAttempt((n) => n + 1)}
     />
   );
+}
+
+// Shared by the Astro island and the standalone map. Only use counts for the selected year.
+export function useContractListing(
+  route: MapRoute,
+  base: PreparedMap | undefined,
+  mapYear: MapYear | undefined,
+  navigate: (route: MapRoute) => void,
+  pages: number,
+  setPages: (n: number) => void,
+  visit: number,
+) {
+  const places = useMemo(
+    () =>
+      base &&
+      placeNameIndex(
+        [...base.municipalities.values(), ...base.departments.values()].map((p) => p.nombre),
+      ),
+    [base],
+  );
+
+  if (!('code' in route) || !mapYear || !base) return;
+  const { code, list } = route;
+  const department = base.departments.get(code.slice(0, 2));
+  const name = base.municipalities.get(code)?.nombre ?? department?.nombre;
+  if (!department || !name) return;
+  const { anio } = mapYear;
+  const path = (n: number) =>
+    placeAddress({ ...route, list: true }, anio) + (n > 1 ? `&paginas=${n}` : '');
+  const dep = base.departments.get(department.codigo);
+  const expected =
+    route.view === 'department' || code === BOGOTA
+      ? (dep?.contratosEnMunicipios ?? 0) + (dep?.contratosSoloDepartamento ?? 0)
+      : (base.municipalities.get(code)?.contratosUbicados ?? 0);
+  return {
+    name,
+    path: path(pages),
+    body:
+      mapYear.status === 'ready' && base.data.departments.anio === anio ? (
+        <ContractList
+          key={visit}
+          code={code}
+          name={name}
+          department={department.nombre}
+          places={places}
+          year={anio}
+          cut={base.data.cut.corte}
+          cutDate={base.data.cut.fechaCorte}
+          expected={expected}
+          full={!!list}
+          pages={pages}
+          onOpen={() => navigate({ ...route, list: true })}
+          onMore={(n) => {
+            setPages(n);
+            window.history.replaceState(null, '', path(n));
+          }}
+          onContract={(id) => {
+            if (list) rememberList(id, name, path(pages));
+          }}
+        />
+      ) : null,
+  };
 }
