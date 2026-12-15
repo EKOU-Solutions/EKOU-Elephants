@@ -72,6 +72,8 @@ export interface ContractDetailPageProps {
   onRetry?: () => void;
   /** «Volver» del estado «no existe» cuando la persona venía de Elephants: el «atrás» del navegador. */
   onBack?: () => void;
+  /** Enlace de regreso a la lista que abrió este contrato. */
+  listBack?: { href: string; label: string };
   /** «Compartir esta ficha»: abre el menú de compartir del sistema o, si no hay, copia el enlace. Devuelve en qué terminó. */
   onShare: () => Promise<ShareOutcome>;
   /** «Copiar»: recibe el número en SECOP y devuelve si llegó al portapapeles. */
@@ -108,6 +110,7 @@ export function ContractDetailPage({
   state,
   titleRef,
   onRetry,
+  listBack,
   onBack,
   onShare,
   onCopy,
@@ -253,15 +256,18 @@ export function ContractDetailPage({
   return (
     <main className={styles.page}>
       <div className={styles.top}>
-        {/* Minimal fallback until the design flow defines the page without municipality (TASK-11). */}
-        <BackLink
-          href={
-            location.municipality
-              ? `${MAP_PATH}/${location.municipality.code}`
-              : `${MAP_PATH}/departamento/${location.department.code}`
-          }
-          label={(location.municipality ?? location.department).name}
-        />
+        {listBack ? (
+          <BackLink {...listBack} />
+        ) : (
+          <BackLink
+            href={
+              location.municipality
+                ? `${MAP_PATH}/${location.municipality.code}`
+                : `${MAP_PATH}/departamento/${location.department.code}`
+            }
+            label={(location.municipality ?? location.department).name}
+          />
+        )}
         <div className={styles.topActions}>{actions('top')}</div>
       </div>
 

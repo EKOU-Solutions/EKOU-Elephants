@@ -29,8 +29,8 @@ export interface MapData {
 
 export type MapRoute =
   | { view: 'country' }
-  | { view: 'department'; code: string }
-  | { view: 'municipality'; code: string }
+  | { view: 'department'; code: string; list?: boolean }
+  | { view: 'municipality'; code: string; list?: boolean }
   | { view: 'invalid' };
 
 export const BOGOTA = '11001';
@@ -40,15 +40,23 @@ export const ARCHIPELAGO = '88';
 export function parseRoute(path: string): MapRoute {
   const p = path.replace(/\/+$/, '');
   if (p === '' || p === '/mapa') return { view: 'country' };
-  const department = /^\/mapa\/departamento\/(\d{2})$/.exec(p);
-  // Bogotá, D.C. is a department with one municipality: its department link opens 11001.
-  if (department?.[1]) return departmentRoute(department[1]);
-  const municipality = /^\/mapa\/(\d{5})$/.exec(p);
-  if (municipality?.[1]) return { view: 'municipality', code: municipality[1] };
+  const department = /^\/mapa\/departamento\/(\d{2})(\/contratos)?$/.exec(p);
+  if (department?.[1]) {
+    const place = departmentRoute(department[1]);
+    return department[2] ? { ...place, list: true } : place;
+  }
+  const municipality = /^\/mapa\/(\d{5})(\/contratos)?$/.exec(p);
+  if (municipality?.[1])
+    return {
+      view: 'municipality',
+      code: municipality[1],
+      ...(municipality[2] ? { list: true } : {}),
+    };
   return { view: 'invalid' };
 }
 
 export function routePath(route: MapRoute): string {
+  if ('code' in route && route.list) return `${routePath({ ...route, list: false })}/contratos`;
   if (route.view === 'department') return `/mapa/departamento/${route.code}`;
   if (route.view === 'municipality') return `/mapa/${route.code}`;
   return '/mapa';
@@ -66,7 +74,7 @@ export function canonicalPath(path: string): string | undefined {
 }
 
 /** Bogotá, D.C. is a department of one municipality: it goes straight to 11001 (spec, decision 4). */
-export const departmentRoute = (code: string): MapRoute =>
+export const departmentRoute = (code: string): Extract<MapRoute, { code: string }> =>
   code === '11' ? { view: 'municipality', code: BOGOTA } : { view: 'department', code };
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];

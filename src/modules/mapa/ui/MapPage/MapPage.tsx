@@ -111,6 +111,7 @@ export interface MapYear {
 export type NavigationKind = 'choose' | 'map' | 'crumb';
 
 export interface MapPageProps {
+  listing?: { name: string; path: string; body: ReactNode };
   /** Carga, error o los datos del corte ya preparados (`prepareMap`). */
   state: MapPageState;
   /** El lugar que se ve: Colombia, un departamento o un municipio (sale de la dirección). */
@@ -189,6 +190,7 @@ interface SheetText {
 /** Map page (TASK-09, spec of 2026-11-17): the full-screen map with the search, the crumbs and the sheet. */
 export function MapPage({
   state,
+  listing,
   route,
   onNavigate,
   onRetry,
@@ -235,7 +237,13 @@ export function MapPage({
         ? { key: routeKey, detent: 'peek', auto: true }
         : { key: '', detent: 'half', auto: true },
   );
-  const detent = sheetState.key === routeKey ? sheetState.detent : travelDetent(sheetState);
+  const fullList = 'code' in route && route.list && listing;
+  const detent =
+    fullList && (sheetState.key !== routeKey || sheetState.auto)
+      ? 'full'
+      : sheetState.key === routeKey
+        ? sheetState.detent
+        : travelDetent(sheetState);
   const setDetent = (next: Detent) => setSheetState({ key: routeKey, detent: next, auto: false });
   // The years are the same for every place: the selector keeps them while a new year is loading.
   const [summaryYears, setSummaryYears] = useState<number[]>([]);
@@ -385,47 +393,63 @@ export function MapPage({
 
   /** Table names are real links (new tab, shareable), handled in place on a plain click. */
   const link = (next: MapRoute) => ({
-    href: routePath(next),
+    href: routePath(next) + (year ? `?anio=${year.anio}` : ''),
     onClick: (e: MouseEvent<HTMLAnchorElement>) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
       go(next, 'choose');
     },
   });
-  const text: SheetText = known
-    ? sheetText(
-        map,
-        route,
-        link,
-        resumen && {
-          state: resumen,
-          anio: year ? String(year.anio) : anio,
-          anios: knownYears,
-          onAnioChange: onAnioChange ?? (() => {}),
-          onRetry: onRetryResumen ?? (() => {}),
-        },
-        year && {
-          year,
-          onAnioChange: onAnioChange ?? (() => {}),
-          onRetry: onRetryYear ?? (() => {}),
-        },
-      )
-    : {
-        kicker: KICKER,
-        title: 'No encontramos ese lugar',
-        summary: (
-          <Alert
-            variant="inline"
-            tone="warning"
-            title="Ese enlace no corresponde a un municipio de Colombia."
-            message="Revisa el enlace o busca el municipio."
-            action="Ver el mapa de Colombia"
-            onAction={() => go({ view: 'country' }, 'choose')}
-          />
-        ),
-        copy: false,
-        body: null,
-      };
+  const text: SheetText =
+    known && fullList && year && 'code' in route
+      ? {
+          kicker:
+            (route.view === 'municipality'
+              ? `${map.municipalities.get(route.code)?.departamento.nombre} · `
+              : '') +
+            'DANE ' +
+            route.code,
+          title: `Contratos firmados en ${year.anio} en ${fullList.name}`,
+          summary: year.invalid ? <InvalidYear asked={year.invalid} shown={year.anio} /> : null,
+          copy: true,
+          more: 'Ver contratos',
+          body: fullList.body ?? <YearStatus year={year} onRetry={onRetryYear ?? (() => {})} />,
+        }
+      : known
+        ? sheetText(
+            map,
+            route,
+            link,
+            resumen && {
+              preview: listing?.body,
+              state: resumen,
+              anio: year ? String(year.anio) : anio,
+              anios: knownYears,
+              onAnioChange: onAnioChange ?? (() => {}),
+              onRetry: onRetryResumen ?? (() => {}),
+            },
+            year && {
+              year,
+              onAnioChange: onAnioChange ?? (() => {}),
+              onRetry: onRetryYear ?? (() => {}),
+            },
+          )
+        : {
+            kicker: KICKER,
+            title: 'No encontramos ese lugar',
+            summary: (
+              <Alert
+                variant="inline"
+                tone="warning"
+                title="Ese enlace no corresponde a un municipio de Colombia."
+                message="Revisa el enlace o busca el municipio."
+                action="Ver el mapa de Colombia"
+                onAction={() => go({ view: 'country' }, 'choose')}
+              />
+            ),
+            copy: false,
+            body: null,
+          };
 
   // Decision 32 in the generated page (arrivalDetent's free area): the sheet arrives collapsed unless
   // the map keeps MIN_FREE_MAP px free over it at half height. CSS alone: the map's minimum height.
@@ -548,14 +572,32 @@ export function MapPage({
           detent={prerendered && route.view === 'country' ? 'peek' : detent}
           onDetentChange={setDetent}
           onLayoutChange={setSheet}
-          title={titleBlock(text.kicker, text.title)}
+          title={
+            <>
+              {known && fullList && 'code' in route ? (
+                <nav aria-label="Volver">
+                  <Button
+                    variant="secondary"
+                    icon={<Icon name="arrow-left" />}
+                    label={fullList.name}
+                    {...link({ ...route, list: false })}
+                  />
+                </nav>
+              ) : null}
+              {titleBlock(text.kicker, text.title)}
+            </>
+          }
           header={({ shown, isPanel }) => (
             <>
+              {fullList && shown === 'full' && !isPanel ? yearSelector(false) : null}
               {text.summary}
               {text.copy || (text.more && !isPanel) ? (
                 <div className={styles.actions}>
                   {text.copy ? (
-                    <CopyLink path={routePath(route)} onCopied={() => announce('Enlace copiado')} />
+                    <CopyLink
+                      path={fullList ? fullList.path : routePath(route)}
+                      onCopied={() => announce('Enlace copiado')}
+                    />
                   ) : null}
                   {/* In the panel the table is already in view (spec §6): no height button. */}
                   {text.more && !isPanel ? (
@@ -620,6 +662,7 @@ type Link = (next: MapRoute) => {
 const of = (name: string, code: string) => (code === ARCHIPELAGO ? `del ${name}` : `de ${name}`);
 
 interface ResumenProps {
+  preview?: ReactNode;
   state: ResumenState;
   anio?: string;
   anios: number[];
@@ -696,6 +739,7 @@ function resumenSheet(
     ),
     body: (
       <ResumenMunicipal
+        preview={r.preview}
         status={state.status === 'ready' || state.status === 'error' ? state.status : 'loading'}
         datos={datos}
         nivel={nivel}

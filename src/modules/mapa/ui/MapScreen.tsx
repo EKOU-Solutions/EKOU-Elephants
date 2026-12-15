@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ContractList } from '../../contracts/ui/ContractList/ContractList';
+import { rememberList } from '../../contracts/ui/listOrigin';
+import { placeNameIndex } from '../../contracts/ui/formatDescription';
 import { placeTitle } from '../../../../pages-site/src/lib/site';
 import type { CorteVigente, DepartamentosDelCorte, MunicipiosDelCorte } from '../domain/mapa';
 import type { TopoJson } from './geometry';
 import { MapPage, type MapPageState, type MapYear } from './MapPage/MapPage';
 import {
+  BOGOTA,
   canonicalPath,
   lastCompleteYear,
   type MapRoute,
@@ -156,6 +160,11 @@ export function watchYear(
   return () => control.abort();
 }
 
+export function requestedPages(search: string) {
+  const value = Number(new URLSearchParams(search).get('paginas'));
+  return Number.isSafeInteger(value) && value > 0 ? value : 1;
+}
+
 export interface MapScreenProps {
   /** Data already read (`initialState`): the first load is skipped; «Reintentar» still loads. */
   initial?: MapPageState;
@@ -175,10 +184,12 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
       window.history.replaceState(
         null,
         '',
-        placeAddress(parseRoute(canonical), parseAnio(window.location.search)),
+        canonical + window.location.search + window.location.hash,
       );
     return parseRoute(window.location.pathname);
   });
+  const [pages, setPages] = useState(() => requestedPages(window.location.search));
+  const [visit, setVisit] = useState(0);
   const [state, setState] = useState<MapPageState>(initial ?? { status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   // The year is its own part of the address (`?anio=`), apart from the place, and the same in every view.
@@ -186,6 +197,14 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
   // A year the link asked for that does not exist: the warning stays until the person picks one.
   const [invalidYear, setInvalidYear] = useState<string>();
   const base = state.status === 'ready' ? state.map : undefined;
+  const places = useMemo(
+    () =>
+      base &&
+      placeNameIndex(
+        [...base.municipalities.values(), ...base.departments.values()].map((p) => p.nombre),
+      ),
+    [base],
+  );
   const year = useMemo(() => (base ? mapYearOf(base, anio) : undefined), [base, anio]);
   // The map with the counts of the year; the last one read stays while the next one loads.
   const [yearMap, setYearMap] = useState<PreparedMap>();
@@ -194,7 +213,7 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
   const [resumenAttempt, setResumenAttempt] = useState(0);
   // With years, the summary reads the map's year (never the API's default); without them, the address's.
   const resumen = useResumen(
-    base ? route : WAITING,
+    base && !('code' in route && route.list) ? route : WAITING,
     year ? String(year.anio) : anio,
     resumenAttempt,
   );
@@ -236,7 +255,8 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
   // Each place adds a history entry; the map flies to it (FullscreenMap), and Back flies back.
   // Every place keeps the year, the country too (spec §10).
   const navigate = (next: MapRoute) => {
-    const path = placeAddress(next, anio);
+    setPages(1);
+    const path = placeAddress(next, 'code' in next && next.list ? year?.anio : anio);
     if (path !== window.location.pathname + window.location.search)
       window.history.pushState(null, '', path);
     setRoute(next);
@@ -246,6 +266,7 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
   // Another year is one more history entry: Back returns to the year before.
   const changeAnio = (next: number) => {
     window.history.pushState(null, '', placeAddress(route, next));
+    setPages(1);
     setAnio(String(next));
     setInvalidYear(undefined);
   };
@@ -259,6 +280,9 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
 
   useEffect(() => {
     const onPop = () => {
+      setPages(requestedPages(window.location.search));
+      setVisit((n) => n + 1);
+      setInvalidYear(undefined);
       setRoute(parseRoute(window.location.pathname));
       setAnio(parseAnio(window.location.search));
     };
@@ -285,8 +309,52 @@ export function MapScreen({ initial, initialQuery }: MapScreenProps) {
       : undefined;
   const shown: MapPageState = base && yearMap && year ? { status: 'ready', map: yearMap } : state;
 
+  function contracts() {
+    if (!('code' in route) || !mapYear || !base) return;
+    const { code, list } = route;
+    const department = base.departments.get(code.slice(0, 2));
+    const name = base.municipalities.get(code)?.nombre ?? department?.nombre;
+    if (!department || !name) return;
+    const { anio } = mapYear;
+    const path = (n: number) =>
+      placeAddress({ ...route, list: true }, anio) + (n > 1 ? `&paginas=${n}` : '');
+    const dep = yearMap?.departments.get(department.codigo);
+    const expected =
+      route.view === 'department' || code === BOGOTA
+        ? (dep?.contratosEnMunicipios ?? 0) + (dep?.contratosSoloDepartamento ?? 0)
+        : (yearMap?.municipalities.get(code)?.contratosUbicados ?? 0);
+    return {
+      name,
+      path: path(pages),
+      body:
+        mapYear.status === 'ready' && yearMap?.data.departments.anio === anio ? (
+          <ContractList
+            key={visit}
+            code={code}
+            name={name}
+            department={department.nombre}
+            places={places}
+            year={anio}
+            cut={base.data.cut.corte}
+            cutDate={base.data.cut.fechaCorte}
+            expected={expected}
+            full={!!list}
+            pages={pages}
+            onOpen={() => navigate({ ...route, list: true })}
+            onMore={(n) => {
+              setPages(n);
+              window.history.replaceState(null, '', path(n));
+            }}
+            onContract={(id) => {
+              if (list) rememberList(id, name, path(pages));
+            }}
+          />
+        ) : null,
+    };
+  }
   return (
     <MapPage
+      listing={contracts()}
       state={shown}
       year={mapYear}
       onRetryYear={() => setYearAttempt((n) => n + 1)}

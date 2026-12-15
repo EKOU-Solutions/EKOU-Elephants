@@ -42,7 +42,9 @@ export function pageKey(pathname: string): string | undefined {
   if (pathname === '/sitemap.xml') return 'paginas/sitemap.xml';
   if (!isPagePath(pathname)) return undefined;
   const route = parseRoute(pathname);
-  return route.view === 'invalid' ? undefined : `paginas${routePath(route)}`;
+  return route.view === 'invalid' || ('list' in route && route.list)
+    ? undefined
+    : `paginas${routePath(route)}`;
 }
 
 const atributo = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');

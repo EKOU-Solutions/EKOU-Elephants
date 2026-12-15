@@ -260,3 +260,19 @@ describe('watchYear (the effect that reads the year)', () => {
     expect(seen).toEqual(['loading']);
   });
 });
+
+describe('contract list addresses', () => {
+  it.each(['/mapa/05001/contratos', '/mapa/departamento/05/contratos'])(
+    'keeps the year for %s',
+    (path) => {
+      expect(placeAddress(parseRoute(path), 2026)).toBe(`${path}?anio=2026`);
+    },
+  );
+  it('keeps the Bogotá list and rejects a country or nested list', () => {
+    expect(placeAddress(parseRoute('/mapa/departamento/11/contratos'), 2026)).toBe(
+      '/mapa/11001/contratos?anio=2026',
+    );
+    expect(parseRoute('/mapa/contratos').view).toBe('invalid');
+    expect(parseRoute('/mapa/05001/contratos/contratos').view).toBe('invalid');
+  });
+});

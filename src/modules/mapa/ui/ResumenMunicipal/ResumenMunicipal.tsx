@@ -27,6 +27,7 @@ import {
 } from './resumenModel';
 
 export type ResumenMunicipalProps = {
+  preview?: React.ReactNode;
   /** `loading` keeps the structure with empty hatched bars; `error` offers a retry. */
   status: 'loading' | 'error' | 'ready';
   /** The summary of the chosen year; required when `status` is `ready`. */
@@ -98,6 +99,7 @@ export function ResumenMunicipal({
   status,
   datos,
   nivel,
+  preview,
   nombre: nombreDelLugar,
   anio,
   anios,
@@ -127,8 +129,10 @@ export function ResumenMunicipal({
           onAction={onReintentar}
         />
       ) : null}
+      {status === 'error' ? preview : null}
       {status === 'ready' && datos ? (
         <Listo
+          preview={preview}
           datos={datos}
           nivel={nivel}
           detalleAbierto={detalleAbierto}
@@ -205,12 +209,14 @@ function SinInformacion({ children }: { children: string }) {
 }
 
 function Listo({
+  preview,
   datos,
   nivel,
   detalleAbierto,
   anios,
   onAnioChange,
 }: {
+  preview?: React.ReactNode;
   datos: ResumenMunicipalDatos;
   nivel: Nivel;
   detalleAbierto: boolean;
@@ -231,6 +237,7 @@ function Listo({
             ? 'La Contaduría publica este detalle desde 2023.'
             : `Puede que el año aún no tenga reporte o que ${NIVEL[nivel].entidad} no lo haya enviado.`}
         </p>
+        {preview}
         {otro ? (
           <Button variant="secondary" label={`Ver ${otro}`} onClick={() => onAnioChange(otro)} />
         ) : null}
@@ -259,6 +266,7 @@ function Listo({
         </div>
       ) : null}
       <Contratos datos={datos} nivel={nivel} />
+      {preview}
       <Fuentes datos={datos} />
     </>
   );
