@@ -575,7 +575,7 @@ export function MapPage({
           title={
             <>
               {known && fullList && 'code' in route ? (
-                <nav aria-label="Volver">
+                <nav aria-label="Volver al resumen">
                   <Button
                     variant="secondary"
                     icon={<Icon name="arrow-left" />}
