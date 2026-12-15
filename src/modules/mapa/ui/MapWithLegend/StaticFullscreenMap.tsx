@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { FILL } from '../mapModel';
+import { FILL, type ViewFill } from '../mapModel';
 import { freeInsets, PANEL_WIDTH } from './camera';
 import { ANCHOR_TRANSFORM, type FullscreenMapProps, HATCH, LABEL_CLASS } from './FullscreenMap';
 import styles from './MapWithLegend.module.css';
@@ -67,6 +67,17 @@ export function StaticFullscreenMap({
   const shown = municipalities.filter((t) => t.d && (t.transform || t.code === selected));
   const [ix0, iy0, ix1, iy1] = inset.box;
 
+  const paint = (tone: ViewFill, island = false) => ({
+    className: tone === 'neutral' ? undefined : styles[tone],
+    fill: tone === 'unknown' ? `url(#static-hatch${island ? '-inset' : ''})` : undefined,
+  });
+  const pattern = (id: string, size: number) => (
+    <pattern id={id} patternUnits="userSpaceOnUse" width={size} height={size}>
+      <rect className={styles.hatchBg} width={size} height={size} />
+      <path className={styles.hatchLine} d={`M0 ${size}L${size} 0`} />
+    </pattern>
+  );
+
   return (
     <div className={styles.staticScreen} data-static-map="screen">
       <div className={styles.staticArea} data-static-map="area" style={style}>
@@ -77,15 +88,15 @@ export function StaticFullscreenMap({
           role="img"
           aria-label={title}
         >
-          {shown.some((t) => t.fill === 'unknown') ? (
-            <defs>
-              <pattern id="static-hatch" patternUnits="userSpaceOnUse" width={hatch} height={hatch}>
-                <rect className={styles.hatchBg} width={hatch} height={hatch} />
-                <path className={styles.hatchLine} d={`M0 ${hatch}L${hatch} 0`} />
-              </pattern>
-            </defs>
-          ) : null}
-          {department ? null : departments.map((t) => (t.d ? <path key={t.code} d={t.d} /> : null))}
+          <defs>
+            {pattern('static-hatch', hatch)}
+            {pattern('static-hatch-inset', hatch / inset.scale)}
+          </defs>
+          {department
+            ? null
+            : departments.map((t) =>
+                t.d ? <path key={t.code} d={t.d} {...paint(t.fill)} /> : null,
+              )}
           {outline ? (
             <path
               className={styles.staticRegion}
@@ -104,7 +115,9 @@ export function StaticFullscreenMap({
           )}
           {inset.placement === 'map'
             ? inset.islands.map((i) =>
-                i.d ? <path key={i.code} d={i.d} transform={i.transform} /> : null,
+                i.d ? (
+                  <path key={i.code} d={i.d} transform={i.transform} {...paint(inset.fill, true)} />
+                ) : null,
               )
             : null}
           {shown.map((t) => (
@@ -112,7 +125,7 @@ export function StaticFullscreenMap({
               key={t.code}
               d={t.d}
               transform={t.transform}
-              fill={t.fill === 'unknown' ? 'url(#static-hatch)' : undefined}
+              {...paint(t.fill, !!t.transform)}
               data-selected={t.code === selected ? 'true' : undefined}
               data-dimmed={t.dimmed ? 'true' : undefined}
             />

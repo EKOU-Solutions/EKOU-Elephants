@@ -1,5 +1,7 @@
 # Map page · API contract
 
+> [Cómo se calculan y se leen las señales del MVP](../../../senales.md). Esta guía actualiza el alcance de señales descrito en este documento.
+
 > Page: Map (TASK-09 [#16](https://github.com/EKOU-Solutions/EKOU-Elephants/issues/16), Corte 1) · Status: **Approved 2026-11-15** (by the user, with the decisions below) · Checked: 2026-11-15 against `main` @ `0d62f20`
 
 Step 0 of the [Build a page](../../../../.claude/skills/elephants-design/references/build-page.md) flow found **no contract**: the current `mapa` module (`GET /api/mapa/territorios/:codigo/resumen`) is the archetype's fictional demo (`docs/arquitectura.md`, "Alcance del ejemplo"). This document defines the contract; it was approved on 2026-11-15. It is implemented in `src/modules/mapa/domain/mapa.ts` (types) and `src/modules/mapa/adapters/r2/mapa.r2.ts` (zod schemas that every published file must pass).

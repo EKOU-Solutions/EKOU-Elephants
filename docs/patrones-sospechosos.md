@@ -1,5 +1,7 @@
 # Patrones sospechosos de una obra
 
+> [Cómo se calculan y se leen las señales del MVP](senales.md). Esta guía actualiza el alcance de señales descrito en este documento.
+
 Qué patrones marcan una obra como sospechosa, cómo se calculan, con qué umbral y qué datos necesitan. Cada patrón está medido sobre todas las obras públicas de Colombia firmadas entre 2018 y 2026.
 
 > Tarea: [TASK-07 Definir patrones sospechosos de una obra](https://github.com/EKOU-Solutions/EKOU-Elephants/issues/8) · Datos: corte 2026-11 de la [ingesta (TASK-06)](https://github.com/EKOU-Solutions/EKOU-Elephants/issues/7) · Cálculo reproducible: [`analysis/patrones_sospechosos.py`](../analysis/patrones_sospechosos.py)

@@ -1,3 +1,4 @@
+import { SignalDetails, SignalFigure, SignalLegend, SignalRow } from './signalSummary';
 import {
   type MouseEvent,
   type ReactNode,
@@ -475,6 +476,7 @@ export function MapPage({
   return (
     <main
       ref={pageRef}
+      data-signals={map?.data.departments.nacional.senales ? true : undefined}
       className={prerendered ? `${styles.page} ${styles.prerendered}` : styles.page}
       style={style}
     >
@@ -729,7 +731,9 @@ function sheetText(
     <InvalidYear asked={y.year.invalid} shown={y.year.anio} />
   ) : null;
   const shortSource = `Fuentes: SECOP II y SECOP I, DANE. Datos al ${cutDate}.`;
-  const placeSource = `${shortSource} ${RISK_NOTE}`;
+  const hasSignals = !!departments.nacional.senales;
+  const signalNote = hasSignals ? '' : RISK_NOTE;
+  const placeSource = `${shortSource} ${signalNote}`;
   const tableCaption = `En orden alfabético. ${shortSource}`;
   const sources = (
     <>
@@ -748,15 +752,27 @@ function sheetText(
           ),
         )}
       </p>
-      <p className={styles.note}>{GREY_NOTE}</p>
+      {!hasSignals && <p className={styles.note}>{GREY_NOTE}</p>}
     </>
   );
 
   if (route.view !== 'department' && route.view !== 'municipality') {
     const n = departments.nacional;
+    const nationalReview = n.senales && countsReady && (
+      <>
+        <SignalFigure signals={n.senales} caption={caption} source={shortSource} country />
+        <SignalLegend />
+        <SignalDetails signals={n.senales} country />
+      </>
+    );
     const rows: DataTableRow[] = [...departments.departamentos].sort(byName).map((d) => ({
       id: d.codigo,
-      header: <a {...link(departmentRoute(d.codigo))}>{d.nombre}</a>,
+      header: (
+        <>
+          <a {...link(departmentRoute(d.codigo))}>{d.nombre}</a>
+          <SignalRow signals={d.senales} />
+        </>
+      ),
       cells: [
         formatNumber(d.contratosEnMunicipios, 0),
         formatNumber(d.contratosSoloDepartamento, 0),
@@ -785,7 +801,7 @@ function sheetText(
               </div>
               {countsReady ? null : yearStatus}
             </div>
-            <p className={`${styles.lead} ${styles.hint}`}>Elige un departamento. {RISK_NOTE}</p>
+            <p className={`${styles.lead} ${styles.hint}`}>Elige un departamento. {signalNote}</p>
           </>
         ),
         more: 'Ver cifras, tabla y fuentes',
@@ -794,6 +810,7 @@ function sheetText(
           <>
             {countsReady ? (
               <>
+                {nationalReview}
                 <h2>Dónde quedó cada contrato</h2>
                 <Counter
                   layout="adaptive"
@@ -838,7 +855,7 @@ function sheetText(
       summary: (
         <>
           <p className={styles.lead}>
-            Del 1 ene {departments.ventana.desde} al {cutDate}. Elige un departamento. {RISK_NOTE}
+            Del 1 ene {departments.ventana.desde} al {cutDate}. Elige un departamento. {signalNote}
           </p>
           <p className={styles.note}>{shortSource}</p>
         </>
@@ -847,6 +864,7 @@ function sheetText(
       copy: false,
       body: (
         <>
+          {nationalReview}
           <h2>Dónde quedó cada contrato</h2>
           <Counter
             layout="adaptive"
@@ -891,7 +909,12 @@ function sheetText(
   const list = [...(map.byDepartment.get(code) ?? [])].sort(byName);
   const rows: DataTableRow[] = list.map((m) => ({
     id: m.codigo,
-    header: <a {...link({ view: 'municipality', code: m.codigo })}>{m.nombre}</a>,
+    header: (
+      <>
+        <a {...link({ view: 'municipality', code: m.codigo })}>{m.nombre}</a>
+        <SignalRow signals={m.senales} />
+      </>
+    ),
     cells: [
       m.contratosUbicados === null ? <NoData key="n" /> : formatNumber(m.contratosUbicados, 0),
     ],
@@ -957,6 +980,29 @@ function sheetText(
       municipality ? municipality.nombre : name,
       resumen,
     );
+  const summary = resumen?.state.status === 'ready' ? resumen.state.datos : undefined;
+  const samePeriod =
+    summary &&
+    summary.corte === cut.corte &&
+    summary.codigo === route.code &&
+    (!y || summary.anio === y.year.anio);
+  const localSignals =
+    (samePeriod ? summary.senales : undefined) ??
+    (municipality ? municipality.senales : dep?.senales);
+  const signalCaption =
+    samePeriod && summary.senales ? yearPeriod(cut, summary.anio).caption : caption;
+  const localReview = countsReady && localSignals && (
+    <>
+      <SignalFigure
+        signals={localSignals}
+        caption={signalCaption}
+        source={shortSource}
+        country={false}
+      />
+      <SignalLegend />
+      <SignalDetails signals={localSignals} country={false} />
+    </>
+  );
   if (municipality) {
     // With the summary loaded, the figure is the chosen year's; until then, the map's (the year's, or
     // without years the whole period's).
@@ -995,6 +1041,7 @@ function sheetText(
       copy: true,
       body: (
         <>
+          {localReview}
           {gasto?.body}
           <h2>{bogota ? 'Dónde quedó cada contrato' : name}</h2>
           {countsReady ? (
@@ -1052,7 +1099,7 @@ function sheetText(
           </p>
         )}
         {islands}
-        {withUnknown && dep ? (
+        {withUnknown && dep && !hasSignals ? (
           <p className={styles.legend}>
             <LegendKey kind="unknown" />
             {NO_DATA_LEGEND}
@@ -1066,6 +1113,7 @@ function sheetText(
     copy: false,
     body: (
       <>
+        {localReview}
         {gasto?.body}
         <h2>Dónde quedó cada contrato</h2>
         {countsReady ? (

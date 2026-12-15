@@ -7,6 +7,7 @@ import type {
   DepartamentosDelCorte,
   MunicipioDelMapa,
   MunicipiosDelCorte,
+  ResumenSenales,
 } from '../domain/mapa';
 import {
   archipelagoInset,
@@ -96,6 +97,7 @@ export function sourceParts(cut: CorteVigente): SourceLink[] {
   return [
     { text: 'Fuentes: ' },
     { text: 'SECOP II', url: secop?.url },
+    ...(f('p6dx-8zbt') ? [{ text: ' (procesos)', url: f('p6dx-8zbt')?.url }] : []),
     { text: ' y ' },
     { text: 'SECOP I', url: f('f789-7hwg')?.url },
     { text: ` (Colombia Compra Eficiente${secop ? `, ${secop.licencia}` : ''}), ` },
@@ -300,6 +302,23 @@ export interface MapView {
   archipelago: boolean;
 }
 
+export const SIGNAL_BANDS = {
+  menos: { fill: 'neutral', label: 'Menos de lo habitual' },
+  similar: { fill: 'low', label: 'Similar a lo habitual' },
+  mas: { fill: 'medium', label: 'Más de lo habitual' },
+  doble: { fill: 'high', label: 'El doble o más de lo habitual' },
+} as const;
+
+export function signalText(signals: ResumenSenales): string {
+  if (!signals.nivel) return 'Sin datos para comparar';
+  return `${formatNumber(signals.conSenal)} de ${formatNumber(signals.evaluables)} con señales · ${SIGNAL_BANDS[signals.nivel].label}`;
+}
+
+function signalFill(signals?: ResumenSenales): ViewFill {
+  if (!signals) return 'neutral';
+  return signals.nivel ? SIGNAL_BANDS[signals.nivel].fill : 'unknown';
+}
+
 const RISK_TEXT = { low: 'Riesgo bajo', medium: 'Riesgo intermedio', high: 'Riesgo alto' } as const;
 
 /** «Atlántico: 202.786 contratos»: the name and the figure the department's table row shows. */
@@ -307,6 +326,7 @@ function departmentText(map: PreparedMap, code: string): string {
   const d = map.data.departments.departamentos.find((x) => x.codigo === code);
   if (!d) return '';
   const name = code === ARCHIPELAGO ? 'San Andrés y Providencia' : d.nombre;
+  if (d.senales) return `${name}: ${signalText(d.senales)}`;
   return `${name}: ${formatNumber(d.contratosEnMunicipios, 0)} contratos`;
 }
 
@@ -320,7 +340,11 @@ export function mapView(
   fictionalLevel?: (code: string) => 'low' | 'medium' | 'high',
 ): MapView {
   const fill = (code: string, noData = false): ViewFill =>
-    noData ? 'unknown' : fictionalLevel ? fictionalLevel(code) : 'neutral';
+    noData
+      ? 'unknown'
+      : fictionalLevel
+        ? fictionalLevel(code)
+        : signalFill((map.municipalities.get(code) ?? map.departments.get(code))?.senales);
   const risk = (code: string) =>
     fictionalLevel ? ` · ${RISK_TEXT[fictionalLevel(code)]} (ficticio)` : '';
 
@@ -349,7 +373,7 @@ export function mapView(
         ],
       },
       labels: [],
-      withUnknown: false,
+      withUnknown: map.data.departments.departamentos.some((d) => d.senales?.nivel === null),
       archipelago: false,
     };
   }
@@ -369,9 +393,11 @@ export function mapView(
   };
   const territories = list.map((m) => {
     const noData = m.contratosUbicados === null;
-    const value = noData
-      ? 'Sin datos'
-      : `${formatNumber(m.contratosUbicados ?? 0, 0)} contratos${risk(m.codigo)}`;
+    const value = m.senales
+      ? signalText(m.senales)
+      : noData
+        ? 'Sin datos'
+        : `${formatNumber(m.contratosUbicados ?? 0, 0)} contratos${risk(m.codigo)}`;
     return {
       code: m.codigo,
       d: shapeOf(m.codigo)?.d ?? '',
@@ -470,6 +496,8 @@ export interface FullscreenView {
    */
   inset: {
     islands: InsetIsland[];
+    fill: ViewFill;
+    description: string;
     box: Box;
     /** The islands' enlargement: the «Sin datos» hatch is compensated by it. */
     scale: number;
@@ -495,9 +523,16 @@ const MAP_TITLE_END = 'Los valores están en la tabla de la ficha.';
  * in focus shows its municipalities and the others are dimmed around it; a chosen municipality keeps
  * its fill and its neighbours are dimmed (decision 20).
  */
-export function fullscreenView(map: PreparedMap, route: MapRoute): FullscreenView {
+export function fullscreenView(
+  map: PreparedMap,
+  route: MapRoute,
+  countsReady = true,
+): FullscreenView {
+  const islandDepartment = map.departments.get(ARCHIPELAGO);
   const inset = {
     islands: map.inset.islands,
+    fill: signalFill(countsReady ? islandDepartment?.senales : undefined),
+    description: countsReady ? departmentText(map, ARCHIPELAGO) : 'San Andrés y Providencia',
     box: map.inset.box,
     scale: map.inset.scale,
     label: 'San Andrés y Providencia',
@@ -508,8 +543,8 @@ export function fullscreenView(map: PreparedMap, route: MapRoute): FullscreenVie
       .map((d) => ({
         code: d.codigo,
         d: map.departmentShapes.get(d.codigo)?.d ?? '',
-        fill: 'neutral',
-        description: departmentText(map, d.codigo),
+        fill: signalFill(countsReady ? d.senales : undefined),
+        description: countsReady ? departmentText(map, d.codigo) : d.nombre,
         dimmed: open !== undefined,
       }));
 
@@ -523,7 +558,8 @@ export function fullscreenView(map: PreparedMap, route: MapRoute): FullscreenVie
       fill: FILL.place,
       home: map.home,
       labels: [{ text: inset.label, x: inset.box[0], y: inset.box[3], anchor: 'below-start' }],
-      withUnknown: false,
+      withUnknown:
+        countsReady && map.data.departments.departamentos.some((d) => d.senales?.nivel === null),
     };
   }
 
@@ -541,12 +577,19 @@ export function fullscreenView(map: PreparedMap, route: MapRoute): FullscreenVie
   const municipalities: FullscreenTerritory[] = drawable.map((m) => ({
     code: m.codigo,
     d: shapeOf(m.codigo)?.d ?? '',
-    fill: m.contratosUbicados === null ? 'unknown' : 'neutral',
-    description: `${m.nombre}: ${
-      m.contratosUbicados === null
-        ? 'Sin datos'
-        : `${formatNumber(m.contratosUbicados, 0)} contratos`
-    }`,
+    fill:
+      countsReady && m.contratosUbicados === null
+        ? 'unknown'
+        : signalFill(countsReady ? m.senales : undefined),
+    description: !countsReady
+      ? m.nombre
+      : `${m.nombre}: ${
+          m.senales
+            ? signalText(m.senales)
+            : m.contratosUbicados === null
+              ? 'Sin datos'
+              : `${formatNumber(m.contratosUbicados, 0)} contratos`
+        }`,
     dimmed: selectedBox !== undefined && m.codigo !== selected,
     ...(archipelago ? { transform: islandOf(m.codigo)?.transform } : {}),
   }));

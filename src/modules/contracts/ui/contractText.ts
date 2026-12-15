@@ -1,6 +1,11 @@
 // Wording and formats of the contract detail page (docs/design/pages/contract-detail/spec.md §2 and §6).
 import { exactPesos, formatNumber, shortPesos } from '../../../components/ui/format';
-import type { ContractDetail, ContractSource, ContractStatus } from '../domain/contract';
+import type {
+  ContractDetail,
+  ContractSource,
+  ContractStatus,
+  ContractSignals,
+} from '../domain/contract';
 
 const DAY_MS = 86_400_000;
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -208,9 +213,36 @@ export interface ValueText {
   unreliable: boolean;
 }
 
+/** Keep a rounded figure from crossing a signal threshold. */
+export function changeLabel(change: number, band?: ContractSignals['value']): string {
+  const rounded = percent(change);
+  if (change > 0 && band === 'below' && rounded === '45 %') return 'menos del 45 %';
+  if (band === 'above' && rounded === '50 %') return 'más del 50 %';
+  if (change !== 0 && rounded === '0 %') return 'menos del 0,1 %';
+  return `un ${rounded}`;
+}
+
+export function valueChange(start: number, end: number, source: ContractSource): string {
+  const since = source === 'secop_ii' ? 'desde la adjudicación' : 'desde la firma';
+  if (start === end) return `No ha cambiado ${since}.`;
+  const difference = Math.abs(end - start);
+  const amount = difference < 100 ? 'menos de un peso' : shortPesos(difference);
+  return `${end > start ? 'Subió' : 'Bajó'} ${amount} ${since}.`;
+}
+
 /** Every variant of «¿Cuánto vale?» (spec, «Variantes del valor»). */
-export function valueText(amounts: ContractDetail['amounts']): ValueText {
-  const { currentCents: current, initialCents: initial, changePct, reliable } = amounts;
+export function valueText(
+  amounts: ContractDetail['amounts'],
+  contract?: Pick<ContractDetail, 'signals' | 'source'>,
+): ValueText {
+  const { currentCents: current, changePct, reliable } = amounts;
+  const awarded = contract?.signals && contract.source === 'secop_ii';
+  // A base budget in SECOP II is not a verified award.
+  const comparable =
+    !awarded ||
+    (contract.signals?.value !== 'missing' && contract.signals?.value !== 'not_applicable');
+  const initial = comparable ? amounts.initialCents : null;
+  const origin = awarded ? 'Se adjudicó' : 'Se firmó';
   const plain = { noData: false, unreliable: false };
   if (current === null)
     return {
@@ -225,24 +257,38 @@ export function valueText(amounts: ContractDetail['amounts']): ValueText {
       noData: false,
       unreliable: true,
       sentence: `SECOP registra ${exactPesos(current)}.${
-        initial === null ? '' : ` Se firmó por ${exactPesos(initial)}.`
+        initial === null ? '' : ` ${origin} por ${exactPesos(initial)}.`
       }`,
     };
   if (current === 0)
     return { ...plain, figure: null, sentence: `SECOP lo registra por ${exactPesos(0)}.` };
   const figure = shortPesos(current);
   const now = exactPesos(current);
+  if (!comparable)
+    return { ...plain, figure, sentence: `${now}. No tenemos un valor adjudicado comparable.` };
   // A signed value of $ 0 is a gap of the record, not a price: it reads as unknown.
   if (initial === null || initial === 0)
-    return { ...plain, figure, sentence: `${now}. Sin datos del valor al firmar.` };
+    return {
+      ...plain,
+      figure,
+      sentence: `${now}. Sin datos del valor ${awarded ? 'adjudicado' : 'al firmar'}.`,
+    };
+  if (contract?.signals && Math.abs(current - initial) < 100)
+    return {
+      ...plain,
+      figure,
+      sentence: `${now}. ${valueChange(initial, current, contract.source)}`,
+    };
   if (current === initial)
     return { ...plain, figure, sentence: `${now}. No ha cambiado desde la firma.` };
   const verb = current > initial ? 'subió' : 'bajó';
-  const share = changePct === null ? '' : ` (${percent(changePct)})`;
+  const ratio = contract?.signals ? (current - initial) / initial : changePct;
+  const share =
+    ratio === null ? '' : ` (${changeLabel(ratio, contract?.signals?.value).replace(/^un /, '')})`;
   return {
     ...plain,
     figure,
-    sentence: `Se firmó por ${exactPesos(initial)}: ${verb} ${shortPesos(
+    sentence: `${origin} por ${exactPesos(initial)}: ${verb} ${shortPesos(
       Math.abs(current - initial),
     )}${share}. Hoy vale ${now}.`,
   };

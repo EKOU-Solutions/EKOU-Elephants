@@ -275,3 +275,20 @@ describe('GET /api/contracts/:id', () => {
     expect(res.status).toBe(503);
   });
 });
+
+it('serves the published review and rejects inconsistent evidence', async () => {
+  const signals = {
+    participation: 'single',
+    bidders: 1,
+    value: 'below',
+    term: 'below',
+    initialDays: 176,
+    extensionDays: 273,
+  };
+  const reviewed = { ...company, procurementMethod: 'Licitación pública', signals };
+  const url = `/api/contracts/${company.id}`;
+  const result = await app(await published([reviewed])).app.request(url);
+  expect(await result.json()).toMatchObject({ signals, cut: CUT });
+  const invalid = { ...reviewed, signals: { ...signals, bidders: 2 } };
+  expect((await app(await published([invalid])).app.request(url)).status).toBe(503);
+});

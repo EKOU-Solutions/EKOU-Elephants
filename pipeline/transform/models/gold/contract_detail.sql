@@ -68,12 +68,9 @@ select
     -- valor_pagado = 0 means "not reported", never "not paid" (rule S05).
     case when c.pago_reportado then {{ cents('c.valor_pagado') }} end as paid_cents,
 
+    s.participation, s.bidders, s.value_signal, s.term_signal, s.initial_days, s.extension_days,
     c.corte as cut
 from {{ ref('contratos') }} as c
 inner join {{ ref('stg_divipola') }} as d on d.cod_mpio = c.cod_mpio_ejecucion
-where c.confianza_ubicacion in ('alta', 'media_alta', 'media')
-    and c.estado_ejecucion not in ('antes_de_firma', 'cancelado')
-    and c.anio_firma between {{ cut_year }} - {{ var('anios_ventana', 5) }} and {{ cut_year }}
-    -- Signing dates after the cut are typing errors in the source (up to 2099). Same rule as
-    -- the map (S06, TASK-16): the effective date uses the proposed correction when there is one.
-    and c.fecha_firma_efectiva <= last_day({{ fecha_corte() }})
+left join {{ ref('contract_signals') }} as s on s.id = c.id_contrato and s.source = c.fuente
+{{ detail_scope(cut_year, var('anios_ventana', 5)) }}

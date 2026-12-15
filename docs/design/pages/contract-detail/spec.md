@@ -1,5 +1,7 @@
 # Detalle de contrato · Especificación
 
+> [Cómo se calculan y se leen las señales del MVP](../../../senales.md). Esta guía actualiza el alcance de señales descrito en este documento.
+
 > Paso 2b de [Construir una página](../../../../.claude/skills/elephant-designer/references/build-page.md) · 2026-11-19 · Contrato: [contract.md](contract.md) (aprobado el 2026-11-17) · Datos: [data.md](data.md) · Bocetos: [bocetos.html](bocetos.html) y [prototipo-d4.html](prototipo-d4.html).
 >
 > Aprobado por Jouler el 2026-11-19: **A en celular** y **D4 en escritorio**. Esta especificación escribe esas dos decisiones y las [observaciones para la maqueta](README.md#observaciones-de-jouler-para-la-maqueta-2026-11-19).

@@ -19,11 +19,7 @@ Los indicadores, campos, reglas de negocio, contratos de API y diseños detallad
 
 ## Patrones base · Alcance y trabajo existente
 
-Los patrones sospechosos base forman parte del MVP. Esteban está trabajando en su metodología en [TASK-07](https://github.com/EKOU-Solutions/EKOU-Elephants/issues/8) y el [PR #10](https://github.com/EKOU-Solutions/EKOU-Elephants/pull/10); ese trabajo es el punto de partida, sin crear un catálogo paralelo.
-
-El subconjunto inicial, las fórmulas, los umbrales, los registros a los que aplica cada patrón y la agregación territorial se acuerdan a partir de esa revisión y se refinan cuando cada corte vertical los necesite. Esta decisión de alcance no aprueba todos los patrones propuestos, no reproduce el análisis ni afirma que el sistema de alertas ya esté implementado. El PR #10 define y valida patrones propuestos; su integración al pipeline de producción y a la interfaz requiere implementación adicional.
-
-La primera entrega mostrará las señales base respaldadas por los datos, con su explicación, fuente y fecha de corte. La agregación debe definirse antes de presentar alertas municipales o departamentales. Las señales indican registros que merecen revisión, no pruebas de corrupción. La falta de evidencia no debe presentarse como un resultado de riesgo bajo.
+El MVP aplica tres comprobaciones a contratos de obra. Revisa cuántos proveedores respondieron, cuánto subió el valor y cuánto se amplió el plazo. La [guía de señales](senales.md) explica los límites, cómo interpretarlos y cómo se calcula el color del mapa. La metodología parte de [TASK-07](https://github.com/EKOU-Solutions/EKOU-Elephants/issues/8).
 
 ## Iteración 2 · Refinar y ampliar patrones y alertas
 

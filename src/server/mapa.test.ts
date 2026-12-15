@@ -564,3 +564,47 @@ describe('almacenDesdeWorker', () => {
     expect(almacenDesdeWorker(undefined)).toBeUndefined();
   });
 });
+
+it('keeps the annual map and summary in sync without leaking the whole window', async () => {
+  const senales = {
+    obras: 2,
+    evaluables: 1,
+    conSenal: 1,
+    proveedorUnico: 1,
+    aumento45a50: 1,
+    aumentoMayor50: 0,
+    ampliacionPlazo: 1,
+    participacionEvaluable: 1,
+    valorEvaluable: 1,
+    plazoEvaluable: 1,
+    esperados: 1,
+    indice: 1,
+    nivel: 'similar',
+  };
+  const archivos = publicado();
+  archivos[claves.municipios(corte.corte)] = JSON.stringify({
+    ...municipiosConAnios,
+    municipios: [
+      {
+        ...municipiosConAnios.municipios[0],
+        senales: { ...senales, obras: 5 },
+        senalesPorAnio: { 2025: senales },
+      },
+    ],
+  });
+  archivos[claves.resumenMunicipio(corte.corte, '05001')] = JSON.stringify({
+    ...resumenMedellin,
+    porAnio: { 2025: { ...resumenMedellin.porAnio['2025'], senales } },
+  });
+  const api = app(archivos).app;
+  const base = '/api/mapa/municipios';
+  expect(await (await api.request(`${base}?anio=2025`)).json()).toMatchObject({
+    municipios: [{ senales }],
+  });
+  expect(await (await api.request(`${base}/05001/resumen?anio=2025`)).json()).toMatchObject({
+    senales,
+  });
+  expect(await (await api.request(`${base}?anio=2024`)).json()).toMatchObject({
+    municipios: [{ senales: { obras: 0, nivel: null } }],
+  });
+});

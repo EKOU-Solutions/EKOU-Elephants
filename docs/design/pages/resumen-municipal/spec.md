@@ -1,5 +1,7 @@
 # Resumen municipal · Especificación
 
+> [Cómo se calculan y se leen las señales del MVP](../../../senales.md). Esta guía actualiza el alcance de señales descrito en este documento.
+
 > Paso 2b de [Construir una página](../../../../.claude/skills/elephant-designer/references/build-page.md). Estado: **Aprobada** (Aprobación 1 y 2 el 2026-11-22). Boceto elegido: **A · La barra del balance** ([bocetos.html](bocetos.html)). Contrato: [contract.md](contract.md). Datos: [data.md](data.md).
 
 ## 1. Propósito

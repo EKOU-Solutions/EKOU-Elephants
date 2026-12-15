@@ -46,6 +46,7 @@ function armar(
     nombre: t.nombre,
     anio,
     anios,
+    ...(delAnio?.senales ? { senales: delAnio.senales } : {}),
     gastoPublico: delAnio?.gastoPublico ?? null,
     contratado: delAnio?.contratado ?? null,
     fuentes: archivo?.fuentes ?? [],

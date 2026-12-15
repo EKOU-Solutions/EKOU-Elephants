@@ -28,6 +28,7 @@ con_proceso as (
     select
         c.*,
         p.id_del_proceso,
+        p.valor_adjudicado > 0 as has_award,
         p.proveedores_invitados,
         p.respuestas,
         p.proveedores_unicos_con_respuesta,
@@ -81,6 +82,7 @@ select
     -- Competencia
     c.proceso_de_compra,
     c.id_del_proceso,
+    c.has_award,
     c.proveedores_invitados,
     c.respuestas as respuestas_al_proceso,
     c.proveedores_unicos_con_respuesta,

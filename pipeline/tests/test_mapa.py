@@ -65,6 +65,9 @@ def _warehouse(path: Path, corte: str = "2026-11") -> None:
     with duckdb.connect(str(path)) as conn:
         conn.execute(
             """
+            create table territory_signals(code varchar, anio_firma int, works int, reviewed int,
+                observed int, single_bidder int, near_limit int, above_limit int, extended int,
+                bids int, prices int, terms int, expected double);
             create table mapa_municipios_corte as
             select * from (values
                 ('05001', 'MEDELLÍN', 'municipio', '05', 'CO-ANT', 'ANTIOQUIA', 2021, 2026, 640861),

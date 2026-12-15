@@ -459,7 +459,7 @@ export function FullscreenMap({
       key={t.code}
       d={t.d}
       transform={t.transform}
-      className={t.dimmed ? styles.dimmed : t.fill === 'unknown' ? undefined : styles.neutral}
+      className={t.dimmed ? styles.dimmed : styles[t.fill]}
       fill={
         t.fill === 'unknown' ? `url(#${t.transform ? `${hatchId}-inset` : hatchId})` : undefined
       }
@@ -528,7 +528,7 @@ export function FullscreenMap({
                 width={ix1 - ix0}
                 height={iy1 - iy0}
                 data-code={ARCHIPELAGO}
-                data-description={inset.label}
+                data-description={inset.placement === 'map' ? inset.description : inset.label}
               />
               {inset.placement === 'map'
                 ? inset.islands.map((island) => (
@@ -536,10 +536,11 @@ export function FullscreenMap({
                       key={island.code}
                       d={island.d}
                       transform={island.transform}
-                      className={styles.neutral}
+                      className={styles[inset.fill]}
+                      fill={inset.fill === 'unknown' ? `url(#${hatchId}-inset)` : undefined}
                       data-code={ARCHIPELAGO}
                       data-candidate={candidate === ARCHIPELAGO ? 'true' : undefined}
-                      data-description={inset.label}
+                      data-description={inset.placement === 'map' ? inset.description : inset.label}
                     />
                   ))
                 : null}

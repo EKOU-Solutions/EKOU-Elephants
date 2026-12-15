@@ -76,6 +76,37 @@ const esquemaCorte = z
   })
   .strict();
 
+const conteo = z.number().int().nonnegative();
+const signalsSchema = z
+  .object({
+    obras: conteo,
+    evaluables: conteo,
+    conSenal: conteo,
+    proveedorUnico: conteo,
+    aumento45a50: conteo,
+    aumentoMayor50: conteo,
+    ampliacionPlazo: conteo,
+    participacionEvaluable: conteo,
+    valorEvaluable: conteo,
+    plazoEvaluable: conteo,
+    esperados: z.number().nonnegative(),
+    indice: z.number().nonnegative().nullable(),
+    nivel: z.enum(['menos', 'similar', 'mas', 'doble']).nullable(),
+  })
+  .strict()
+  .refine(
+    (s) =>
+      s.conSenal <= s.evaluables &&
+      s.evaluables <= s.obras &&
+      s.proveedorUnico <= s.participacionEvaluable &&
+      s.aumento45a50 + s.aumentoMayor50 <= s.valorEvaluable &&
+      s.ampliacionPlazo <= s.plazoEvaluable &&
+      Math.max(s.participacionEvaluable, s.valorEvaluable, s.plazoEvaluable) <= s.evaluables &&
+      (s.indice === null) === (s.evaluables === 0) &&
+      (s.nivel === null) === (s.evaluables === 0),
+  );
+const senales = signalsSchema.optional();
+
 const esquemaMunicipios = z
   .object({
     corte: corteId,
@@ -97,6 +128,8 @@ const esquemaMunicipios = z
           // Missing data is null, never 0.
           contratosUbicados: z.number().int().positive().nullable(),
           // A year without located contracts is absent, never 0.
+          senales,
+          senalesPorAnio: z.record(claveAnio, signalsSchema).optional(),
           contratosPorAnio: z.record(claveAnio, z.number().int().positive()).optional(),
         })
         .strict(),
@@ -104,11 +137,10 @@ const esquemaMunicipios = z
   })
   .strict();
 
-const conteo = z.number().int().nonnegative();
-
 const nacional = z
   .object({
     contratos: conteo,
+    senales,
     contratosEnMunicipios: conteo,
     contratosSoloDepartamento: conteo,
     contratosSinLugar: conteo,
@@ -132,6 +164,7 @@ const esquemaDepartamentos = z
           codigo: z.string().regex(/^\d{2}$/),
           iso: z.string().regex(/^CO-[A-Z]{2,3}$/),
           nombre: z.string().min(1),
+          senales,
           contratosEnMunicipios: conteo,
           contratosSoloDepartamento: conteo,
         })
@@ -147,6 +180,7 @@ const esquemaDepartamentos = z
               z
                 .object({
                   codigo: z.string().regex(/^\d{2}$/),
+                  senales,
                   contratosEnMunicipios: conteo,
                   contratosSoloDepartamento: conteo,
                 })
@@ -191,7 +225,11 @@ const esquemaResumen = z
     porAnio: z.record(
       z.string().regex(/^\d{4}$/),
       z
-        .object({ gastoPublico: gastoPublico.nullable(), contratado: contratado.nullable() })
+        .object({
+          senales,
+          gastoPublico: gastoPublico.nullable(),
+          contratado: contratado.nullable(),
+        })
         .strict(),
     ),
     fuentes: z.array(

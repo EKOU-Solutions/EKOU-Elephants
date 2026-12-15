@@ -414,8 +414,11 @@
   overflow: visible;
 }
 
-.staticWorld path {
+.staticWorld {
   fill: var(--el-color-line);
+}
+
+.staticWorld path {
   stroke: var(--el-color-map-border);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;

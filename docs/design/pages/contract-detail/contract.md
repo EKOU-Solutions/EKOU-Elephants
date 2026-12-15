@@ -1,5 +1,7 @@
 # Detalle de contrato · Contrato de la API
 
+> [Cómo se calculan y se leen las señales del MVP](../../../senales.md). Esta guía actualiza el alcance de señales descrito en este documento.
+
 > Página: Detalle de contrato (TASK-12, [#19](https://github.com/EKOU-Solutions/EKOU-Elephants/issues/19), Corte 4) · Estado: **Aprobado el 2026-11-17** (Jouler, con las decisiones de abajo) · Revisado: 2026-11-17 contra `main` @ `7a4818d`
 
 El paso 0 de [Construir una página](../../../../.claude/skills/elephant-designer/references/build-page.md) no encontró contrato: la API no tiene ninguna ruta de contratos. Este documento lo propone. Los datos reales que lo sustentan están en [data.md](data.md).
